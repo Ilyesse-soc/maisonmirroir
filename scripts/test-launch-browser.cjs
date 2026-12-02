@@ -68,7 +68,7 @@ async function assertGlobalFooter(page, width) {
   );
   assert.equal(
     await footer.getByText("Les commandes de la première collection ne sont pas encore ouvertes.").count(),
-    1,
+    0,
   );
   assert.equal(
     await footer.getByText("© 2026 MAISON MIROIR. Tous droits réservés.").count(),
@@ -356,13 +356,7 @@ async function main() {
         }),
         true,
       );
-      assert.equal(await page.locator(".home-order-notice").count(), 1);
-      assert.equal(
-        await page
-          .locator(".home-order-notice")
-          .evaluate((notice) => notice.closest(".home-collection") !== null),
-        true,
-      );
+      assert.equal(await page.locator(".home-order-notice").count(), 0);
       assert.equal(await page.locator(".home-story").count(), 1);
       assert.equal(
         await page.locator("#collection-title").textContent(),
@@ -722,8 +716,9 @@ async function main() {
     assert.equal(await page.locator(".storefront-product-card").count(), 2);
     await page.getByRole("link", { name: /Modest Era/ }).first().click();
     await page.waitForURL("**/product/modest-era");
-    assert(
+    assert.equal(
       await page.getByRole("status").filter({ hasText: "Bientôt disponible" }).count(),
+      0,
     );
     assert.equal(await page.locator(".product-coming-soon").count(), 1);
     assert(

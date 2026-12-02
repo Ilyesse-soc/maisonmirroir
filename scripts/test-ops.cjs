@@ -130,7 +130,7 @@ const imageWorkflow = fs.readFileSync(".github/workflows/ovh-images.yml", "utf8"
     "utf8",
   ),
   nginxDigest =
-    "sha256:8c950211a641ec5b23f265450517001f6bcca533666120ebe36cb4cff3d00a55";
+    "sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900";
 assert(
   imageWorkflow.includes("if: github.ref == 'refs/heads/main'"),
   "production image publication must be restricted to main",

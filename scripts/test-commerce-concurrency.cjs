@@ -3,10 +3,29 @@ const { execFileSync } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const Module = require("node:module");
+const net = require("node:net");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { Pool } = require("pg");
 const ts = require("typescript");
+
+function getAvailablePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close(() => reject(new Error("Could not allocate a local test port")));
+        return;
+      }
+      server.close((error) => {
+        if (error) reject(error);
+        else resolve(address.port);
+      });
+    });
+  });
+}
 
 function loadInventory(database, transaction) {
   const cache = new Map();
@@ -46,26 +65,22 @@ function loadInventory(database, transaction) {
 async function main() {
   const name = `maison-miroir-security-test-${randomUUID()}`;
   const password = randomUUID();
+  const port = await getAvailablePort();
   let started = false;
   let pool;
   try {
     execFileSync("docker", [
-      "run", "--detach", "--rm", "--pull=never", "--name", name,
-      "--publish", "127.0.0.1::5432",
-      "--tmpfs", "/var/lib/postgresql/data:rw,size=256m",
+      "run", "--detach", "--pull=never", "--name", name,
+      "--publish", `127.0.0.1:${port}:5432`,
+      "--tmpfs", "/var/lib/postgresql:rw,size=256m",
       "--env", `POSTGRES_PASSWORD=${password}`,
       "--env", "POSTGRES_DB=maison_miroir_security_test",
-      "postgres:16-alpine",
+      process.env.POSTGRES_TEST_IMAGE || "postgres:16-alpine",
     ], { stdio: "pipe" });
     started = true;
-    const binding = execFileSync("docker", ["port", name, "5432/tcp"], {
-      encoding: "utf8",
-    }).trim();
-    const match = /^127\.0\.0\.1:(\d+)$/.exec(binding);
-    assert(match, `Unexpected test database binding: ${binding}`);
     pool = new Pool({
       host: "127.0.0.1",
-      port: Number(match[1]),
+      port,
       user: "postgres",
       password,
       database: "maison_miroir_security_test",
@@ -186,7 +201,7 @@ async function main() {
     console.log(`PASS: 20 concurrent promotion reservations maximum, 44 stock reservations maximum, ${backendPids.size} PostgreSQL connections, peak ${peak} transactions. Synthetic data only.`);
   } finally {
     if (pool) await pool.end();
-    if (started) execFileSync("docker", ["stop", "--time", "2", name], { stdio: "pipe" });
+    if (started) execFileSync("docker", ["rm", "--force", name], { stdio: "pipe" });
   }
 }
 

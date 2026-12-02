@@ -131,9 +131,16 @@ const imageWorkflow = fs.readFileSync(".github/workflows/ovh-images.yml", "utf8"
   ),
   nginxDigest =
     "sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900";
+const postgresTestImage =
+  "postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71";
 assert(
   imageWorkflow.includes("if: github.ref == 'refs/heads/main'"),
   "production image publication must be restricted to main",
+);
+assert(
+  imageWorkflow.includes(`docker pull ${postgresTestImage}`) &&
+    imageWorkflow.includes(`POSTGRES_TEST_IMAGE: ${postgresTestImage}`),
+  "concurrency tests must pre-pull and use the pinned PostgreSQL test image",
 );
 assert(
   fs.readFileSync("ops/proxy/Dockerfile", "utf8").includes(nginxDigest) &&

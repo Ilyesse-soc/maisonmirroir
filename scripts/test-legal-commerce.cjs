@@ -29,6 +29,7 @@ assert.throws(
 
 const cgv = readFileSync("app/conditions-de-vente/page.tsx", "utf8");
 const delivery = readFileSync("app/livraison/page.tsx", "utf8");
+const privacy = readFileSync("app/politique-de-confidentialite/page.tsx", "utf8");
 const legalPages = [
   cgv,
   delivery,
@@ -41,6 +42,7 @@ assert.match(delivery, /4,54 € TTC/);
 assert.match(delivery, /7,49 € TTC/);
 assert.match(delivery, /jours ouvrés/);
 assert.doesNotMatch(legalPages, /À compléter|A compléter|a completer/i);
+assert.doesNotMatch(privacy, /ouverture des commandes/i);
 
 const footer = readFileSync("components/Footer.tsx", "utf8");
 for (const href of [

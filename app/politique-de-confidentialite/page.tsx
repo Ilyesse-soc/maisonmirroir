@@ -13,8 +13,7 @@ export default function PrivacyPolicy() {
       <h2>Document en cours de validation</h2>
       <p>
         La politique de confidentialité complète est en cours de vérification.
-        Elle sera publiée avant toute ouverture des commandes ou reprise des
-        inscriptions publiques.
+        La version définitive sera publiée prochainement.
       </p>
       <p>
         Les inscriptions publiques à la liste privée sont fermées. Pour toute
@@ -28,8 +27,7 @@ export default function PrivacyPolicy() {
       </p>
       <p>
         Les informations détaillées sur les finalités, durées de conservation
-        et destinataires des données restent à valider avant l’ouverture des
-        commandes.
+        et destinataires des données restent à valider.
       </p>
       <h2>Mesure d’audience facultative</h2>
       <p>

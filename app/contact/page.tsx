@@ -1,9 +1,17 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { brandInfo } from "@/lib/brandInfo";
 
-export const metadata = {
-  title: "Contact - MAISON MIROIR",
-  description: "Contactez MAISON MIROIR pour toute question sur la collection.",
+export const metadata: Metadata = {
+  title: "Contacter Maison Miroir | Boutique",
+  description:
+    "Une question sur les tote bags ou la collection For Modest Girls ? Contactez Maison Miroir par e-mail.",
+  alternates: { canonical: "/contact" },
+  openGraph: {
+    title: "Contacter Maison Miroir",
+    description:
+      "Contactez Maison Miroir pour toute question sur les tote bags et la collection For Modest Girls.",
+  },
 };
 
 export default function ContactPage() {

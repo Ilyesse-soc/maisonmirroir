@@ -1,7 +1,15 @@
-export const metadata = {
-  title: "FAQ - MAISON MIROIR",
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "FAQ tote bags et boutique | Maison Miroir",
   description:
-    "Réponses aux questions fréquentes sur la première collection MAISON MIROIR.",
+    "Consultez les réponses sur les tote bags en coton, les commandes, la livraison et les retours chez Maison Miroir.",
+  alternates: { canonical: "/faq" },
+  openGraph: {
+    title: "Questions fréquentes | Maison Miroir",
+    description:
+      "Informations sur les tote bags, les commandes, la livraison et les retours chez Maison Miroir.",
+  },
 };
 
 const questions = [

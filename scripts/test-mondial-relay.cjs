@@ -554,7 +554,7 @@ assert.equal(
   ).priceCents,
   410,
 );
-assert.equal(relayTypes.getMondialRelayQuote(quantitySettings, 2).priceCents, 454);
+assert.equal(relayTypes.getMondialRelayQuote(quantitySettings, 2), null);
 assert.equal(
   relayTypes.getMondialRelaySearchWeightGrams(quantitySettings, 2),
   1000,
@@ -703,13 +703,8 @@ publicShippingConfigRoute
     const publicTwoBagTier = manualConfig.settings.shippingTiers.find(
       (tier) => tier.quantity === 2,
     );
-    assert.equal(publicTwoBagTier.customerPriceCents, 454);
-    assert.equal(publicTwoBagTier.weightGrams, 1000);
-    assert.equal(publicTwoBagTier.lengthCm, null);
-    assert.equal(
-      relayTypes.getMondialRelayQuote(manualConfig.settings, 2).priceCents,
-      454,
-    );
+    assert.equal(publicTwoBagTier, undefined);
+    assert.equal(relayTypes.getMondialRelayQuote(manualConfig.settings, 2), null);
     publicSettingsForTest = {
       ...publicSettingsForTest,
       fulfillmentMode: "api2",

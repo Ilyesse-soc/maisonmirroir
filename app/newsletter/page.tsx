@@ -6,24 +6,32 @@ import "../launch.css";
 import "../launch-fonts.css";
 
 export const metadata: Metadata = {
-  title: "MAISON MIROIR - Modesty, Identity, Lifestyle",
+  title: "Newsletter | Maison Miroir",
   description:
-    "For the girls with haya and big dreams. Rejoignez la liste privée MAISON MIROIR et découvrez notre première collection en avant-première.",
+    "Recevez par e-mail les actualités de Maison Miroir et les informations sur ses collections.",
   openGraph: {
-    title: "MAISON MIROIR - A new chapter begins",
-    description: "Une nouvelle vision de la mode, avec élégance et pudeur.",
+    title: "Newsletter | Maison Miroir",
+    description:
+      "Recevez les actualités de Maison Miroir et les informations sur ses collections.",
     locale: "fr_FR",
     type: "website",
     images: [
       {
-        url: "/launch/reference.jpg",
-        width: 1024,
-        height: 1536,
-        alt: "MAISON MIROIR - nouvelle collection",
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Maison Miroir - tote bags et modest fashion",
       },
     ],
   },
-  robots: { index: true, follow: true },
+  twitter: {
+    card: "summary_large_image",
+    title: "Newsletter | Maison Miroir",
+    description:
+      "Recevez les actualités de Maison Miroir et les informations sur ses collections.",
+    images: ["/opengraph-image"],
+  },
+  robots: { index: false, follow: false },
 };
 
 export default function NewsletterPage() {

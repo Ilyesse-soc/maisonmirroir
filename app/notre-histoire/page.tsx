@@ -1,7 +1,15 @@
-export const metadata = {
-  title: "Notre histoire - MAISON MIROIR",
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Notre histoire | Maison Miroir",
   description:
-    "Découvrez l’univers MAISON MIROIR : modestie, identité et lifestyle.",
+    "Découvrez l'histoire de Maison Miroir, une marque de mode féminine inspirée par la modestie, l'identité et l'élégance.",
+  alternates: { canonical: "/notre-histoire" },
+  openGraph: {
+    title: "Notre histoire | Maison Miroir",
+    description:
+      "L'univers de Maison Miroir : modestie, identité et mode féminine.",
+  },
 };
 
 export default function StoryPage() {

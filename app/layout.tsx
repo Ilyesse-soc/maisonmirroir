@@ -7,27 +7,73 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import SiteShell from "@/components/SiteShell";
 import { fonts, theme } from "@/lib/uiStyles";
+import { brandInfo } from "@/lib/brandInfo";
+
+const siteUrl = "https://maison-miroir.fr";
+const siteStructuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: "Maison Miroir",
+      url: siteUrl,
+      logo: {
+        "@type": "ImageObject",
+        url: `${siteUrl}/email-assets/monogram.png`,
+      },
+      sameAs: [brandInfo.instagram, brandInfo.tiktok],
+    },
+    {
+      "@type": "OnlineStore",
+      "@id": `${siteUrl}/#store`,
+      name: "Maison Miroir",
+      url: siteUrl,
+      logo: `${siteUrl}/email-assets/monogram.png`,
+      parentOrganization: { "@id": `${siteUrl}/#organization` },
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      name: "Maison Miroir",
+      url: siteUrl,
+      inLanguage: "fr-FR",
+      publisher: { "@id": `${siteUrl}/#organization` },
+    },
+  ],
+};
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEWSLETTER_SITE_URL || "http://localhost:3000",
-  ),
-  title: "MAISON MIROIR - Première collection",
+  metadataBase: new URL(siteUrl),
+  title: "Maison Miroir | Tote Bags & Modest Fashion",
   description:
-    "Découvrez Modest Era et Paradise Way, les deux tote bags de la première collection MAISON MIROIR.",
+    "Découvrez Maison Miroir, une marque de tote bags et d'accessoires féminins inspirée par la modestie, l'élégance et l'identité. Explorez notre collection For Modest Girls.",
+  icons: {
+    icon: "/email-assets/monogram.png",
+    apple: "/email-assets/monogram.png",
+  },
   openGraph: {
-    title: "MAISON MIROIR - Plus qu’un sac, une identité",
-    description: "Deux tote bags, un même désir : porter un message qui nous ressemble.",
+    title: "Maison Miroir | Tote Bags & Modest Fashion",
+    description:
+      "Des tote bags en coton et des accessoires féminins inspirés par la modestie, l'élégance et l'identité.",
+    siteName: "Maison Miroir",
     locale: "fr_FR",
     type: "website",
     images: [
       {
-        url: "/collection/collection-hero.webp",
-        width: 941,
-        height: 1672,
-        alt: "Une femme portant un tote bag MAISON MIROIR",
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Maison Miroir - tote bags et modest fashion",
       },
     ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Maison Miroir | Tote Bags & Modest Fashion",
+    description:
+      "Des tote bags en coton et des accessoires féminins inspirés par la modestie, l'élégance et l'identité.",
+    images: ["/opengraph-image"],
   },
   robots: { index: true, follow: true },
 };
@@ -37,7 +83,8 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  await headers();
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
   return (
     <html
       lang="fr"
@@ -57,6 +104,15 @@ export default async function RootLayout({
         } as CSSProperties
       }
     >
+      <head>
+        <script
+          nonce={nonce}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(siteStructuredData).replace(/</g, "\\u003c"),
+          }}
+        />
+      </head>
       <body
         style={{
           margin: 0,

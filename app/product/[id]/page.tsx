@@ -14,6 +14,8 @@ import { useCart } from "@/components/CartProvider";
 import {
   MONDIAL_RELAY_POINT_RELAIS_ID,
   SHIPPING_METHODS,
+  formatEuro,
+  relaySearchErrorMessage,
 } from "@/lib/shipping";
 import type { RelayPoint } from "@/lib/mondialRelayTypes";
 import {
@@ -57,7 +59,7 @@ function UnavailableProduct({ product }: { product: Product }) {
           </p>
           <p className="storefront-lede">{product.description}</p>
           <p className="storefront-product-price">
-            {product.price.toFixed(2).replace(".", ",")} €
+            {formatEuro(product.price)}
           </p>
           <ul className="product-feature-list">
             {product.features.map((feature) => (
@@ -86,6 +88,11 @@ function ProductDetails({ productId }: { productId: string }) {
     availableShippingMethodIds,
     getProductPrice,
     isProductAvailable,
+    checkoutEnabled,
+    shippingConfigurationError,
+    shippingConfigurationLoaded,
+    retryShippingConfiguration,
+    preparationDays,
     catalogLoaded,
   } = useCart();
 
@@ -154,11 +161,38 @@ function ProductDetails({ productId }: { productId: string }) {
   const inventoryManaged =
     product.id === "modest-era" || product.id === "paradise-way";
   const formatProductAmount = (amount: number) =>
-    inventoryManaged ? frenchPriceNumber.format(amount) : amount.toFixed(2);
+    frenchPriceNumber.format(amount);
   const isAvailable = isProductAvailable(
     product.id,
     product.availableForSale === true,
   );
+  const productStructuredData =
+    inventoryManaged && catalogLoaded
+      ? JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: product.name,
+          description: `${product.name}, tote bag ${product.id === "modest-era" ? "noir" : "marron"} en toile 100 % coton de 340 GSM.`,
+          image: product.images.map(
+            (image) => new URL(image, "https://maison-miroir.fr").href,
+          ),
+          brand: { "@type": "Brand", name: "Maison Miroir" },
+          category: "Tote bag femme",
+          color: product.id === "modest-era" ? "Noir" : "Marron",
+          material: "Toile 100 % coton, 340 GSM",
+          offers: {
+            "@type": "Offer",
+            url: `https://maison-miroir.fr/product/${product.id}`,
+            priceCurrency: "EUR",
+            price: getProductPrice(product.id, product.price).toFixed(2),
+            availability: isAvailable
+              ? "https://schema.org/InStock"
+              : "https://schema.org/OutOfStock",
+            itemCondition: "https://schema.org/NewCondition",
+            seller: { "@type": "Organization", name: "Maison Miroir" },
+          },
+        }).replace(/</g, "\\u003c")
+      : null;
   if (!inventoryManaged && product.availableForSale !== true)
     return <UnavailableProduct product={product} />;
 
@@ -224,19 +258,22 @@ function ProductDetails({ productId }: { productId: string }) {
 
   const unitPrice = computeUnitPrice();
   const qty = parseQuantity(quantity);
-
-  const availableShippingMethods = SHIPPING_METHODS.filter(
-    method => availableShippingMethodIds.includes(method.id) &&
-      getShippingPriceQuote(method.id, qty ?? 1).price !== null,
-  );
-  const effectiveShippingId = availableShippingMethods.some(method => method.id === selectedShippingId)
-    ? selectedShippingId : availableShippingMethods[0]?.id || "";
-  const selectedShipping = availableShippingMethods.find(method => method.id === effectiveShippingId) || null;
+  const availableShippingMethods = SHIPPING_METHODS.filter((method) => {
+    const quote = getShippingPriceQuote(method.id, qty ?? 1);
+    return (
+      availableShippingMethodIds.includes(method.id) && quote.price !== null
+    );
+  });
+  const effectiveShippingId = availableShippingMethods.some(
+    (method) => method.id === selectedShippingId,
+  ) ? selectedShippingId : availableShippingMethods[0]?.id || "";
+  const selectedShipping =
+    availableShippingMethods.find((method) => method.id === effectiveShippingId) ||
+    null;
   const subtotal = qty ? unitPrice * qty : 0;
-  const shippingQuote = getShippingPriceQuote(
-    effectiveShippingId,
-    qty ?? 1,
-  );
+  const shippingQuote = selectedShipping
+    ? getShippingPriceQuote(selectedShipping.id, qty ?? 1)
+    : { price: null, label: "À calculer" };
   const shippingPrice = shippingQuote.price ?? 0;
   const total = qty ? subtotal + shippingPrice - currentPromotionDiscount / 100 : 0;
   const subtotalDisplayAmount = qty ? formatProductAmount(subtotal) : "-";
@@ -314,21 +351,18 @@ function ProductDetails({ productId }: { productId: string }) {
         source?: "production";
         points?: RelayPoint[];
         message?: string;
-        error?: string;
       };
-      if (!response.ok)
-        throw new Error(data.error || "Recherche des Points Relais impossible.");
+      if (!response.ok) {
+        setRelaySearchError(relaySearchErrorMessage(response.status));
+        return;
+      }
       setRelayPoints(Array.isArray(data.points) ? data.points : []);
       setRelaySearchMessage(
         data.message ||
           "Résultats de la recherche Mondial Relay.",
       );
-    } catch (error) {
-      setRelaySearchError(
-        error instanceof Error
-          ? error.message
-          : "Recherche des Points Relais impossible.",
-      );
+    } catch {
+      setRelaySearchError(relaySearchErrorMessage(0));
     } finally {
       setRelaySearchBusy(false);
     }
@@ -425,16 +459,14 @@ function ProductDetails({ productId }: { productId: string }) {
         return;
       }
       if (shippingQuote.price === null) {
-        setError("Le tarif contractuel de livraison n’est pas encore configuré.");
+        setError("Aucune option de livraison n’est disponible pour cette commande.");
         return;
       }
       if (
         selectedShipping.id === MONDIAL_RELAY_POINT_RELAIS_ID &&
         (!relayPoint || relayPoint.source !== "production")
       ) {
-        setError(
-          "Choisissez un Point Relais issu de la recherche de production.",
-        );
+        setError("Choisissez un Point Relais parmi les résultats affichés.");
         return;
       }
       setError("");
@@ -454,6 +486,12 @@ function ProductDetails({ productId }: { productId: string }) {
           : { paddingTop: 80, background: theme.marble }
       }
     >
+      {productStructuredData && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: productStructuredData }}
+        />
+      )}
       <div
         className={inventoryManaged ? "storefront-wrap" : undefined}
         style={
@@ -656,7 +694,7 @@ function ProductDetails({ productId }: { productId: string }) {
                         letterSpacing: "0.06em",
                       }}
                     >
-                      {product.originalPrice.toFixed(2)} €
+                      {formatProductAmount(product.originalPrice)} €
                     </span>
                     <span
                       style={{
@@ -665,7 +703,7 @@ function ProductDetails({ productId }: { productId: string }) {
                         color: theme.gold,
                       }}
                     >
-                      {unitPrice.toFixed(2)} €
+                      {formatProductAmount(unitPrice)} €
                     </span>
                     <span
                       style={{
@@ -690,25 +728,26 @@ function ProductDetails({ productId }: { productId: string }) {
                       color: theme.gold,
                     }}
                   >
-                    {unitPrice.toFixed(2)} €
+                    {formatProductAmount(unitPrice)} €
                   </p>
                 )}
 
-                <p
-                  style={{
-                    fontFamily: fonts.body,
-                    fontSize: 12,
-                    letterSpacing: "0.06em",
-                    color: theme.textMid,
-                    marginBottom: 20,
-                  }}
-                >
-                  Sous-total produits ({qty ?? "-"} × {unitPrice.toFixed(2)} €)
-                  :{" "}
-                  <strong style={{ color: theme.textDark }}>
-                    {qty ? `${subtotalDisplayAmount} €` : "-"}
-                  </strong>
-                </p>
+                {qty && (
+                  <p
+                    style={{
+                      fontFamily: fonts.body,
+                      fontSize: 12,
+                      letterSpacing: "0.06em",
+                      color: theme.textMid,
+                      marginBottom: 20,
+                    }}
+                  >
+                    Sous-total produits{" "}
+                    <strong style={{ color: theme.textDark }}>
+                      {formatProductAmount(subtotal)} €
+                    </strong>
+                  </p>
+                )}
                 <div style={{ ...dividerStyle(120), margin: "0 0 24px" }} />
                 <p
                   style={{
@@ -978,8 +1017,8 @@ function ProductDetails({ productId }: { productId: string }) {
                       }}
                     >
                       Prix unitaire : <strong>{formatProductAmount(unitPrice)} €</strong>{" "}
-                      - Total :{" "}
-                      <strong>{qty ? `${displayAmount} €` : "-"}</strong>
+                      - Total produits :{" "}
+                      <strong>{qty ? `${subtotalDisplayAmount} €` : "-"}</strong>
                     </p>
                   </div>
                 </div>
@@ -1168,7 +1207,7 @@ function ProductDetails({ productId }: { productId: string }) {
                       color: theme.textMid,
                     }}
                   >
-                    Telephone *
+                    Téléphone *
                   </label>
                   <input
                     className="mm-input"
@@ -1311,6 +1350,10 @@ function ProductDetails({ productId }: { productId: string }) {
                   <div style={{ display: "grid", gap: 10 }}>
                     {availableShippingMethods.map((method) => {
                       const checked = effectiveShippingId === method.id;
+                      const quote = getShippingPriceQuote(
+                        method.id,
+                        qty ?? 1,
+                      );
                       return (
                         <label
                           key={method.id}
@@ -1319,8 +1362,9 @@ function ProductDetails({ productId }: { productId: string }) {
                             background: checked ? "#fffaf0" : "white",
                             padding: "12px 14px",
                             cursor: "pointer",
-                            display: "flex",
-                            alignItems: "flex-start",
+                            display: "grid",
+                            gridTemplateColumns: "auto 1fr auto",
+                            alignItems: "start",
                             gap: 10,
                           }}
                         >
@@ -1336,44 +1380,64 @@ function ProductDetails({ productId }: { productId: string }) {
                             }}
                             style={{ marginTop: 3 }}
                           />
-                          <div style={{ display: "grid", gap: 4 }}>
-                            <span
-                              style={{
-                                fontFamily: fonts.body,
-                                fontSize: 13,
-                                color: theme.textDark,
-                                letterSpacing: "0.04em",
-                              }}
-                            >
-                              {method.shortLabel} -{" "}
-                              {
-                                getShippingPriceQuote(
-                                  method.id,
-                                  qty ?? 1,
-                                ).label
-                              }
-                            </span>
+                          <span
+                            style={{
+                              fontFamily: fonts.body,
+                              fontSize: 13,
+                              color: theme.textDark,
+                            }}
+                          >
+                            {method.shortLabel}
+                          </span>
+                          <div style={{ display: "grid", gap: 4, gridColumn: "2 / 4" }}>
+                            <strong style={{ color: theme.textDark }}>
+                              {quote.label}
+                            </strong>
                             <span
                               style={{
                                 fontFamily: fonts.body,
                                 fontSize: 11,
                                 color: theme.textMid,
-                                letterSpacing: "0.04em",
                               }}
                             >
-                              Delai estime: {method.estimatedDelay}
+                              Délai estimé : {method.estimatedDelay}
                             </span>
                           </div>
                         </label>
                       );
                     })}
                   </div>
+                  {availableShippingMethods.length === 0 && (
+                    <div
+                      role="status"
+                      style={{
+                        display: "grid",
+                        gap: 8,
+                        marginTop: 10,
+                      }}
+                    >
+                      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
+                        {!shippingConfigurationLoaded
+                          ? "Chargement des options de livraison…"
+                          : shippingConfigurationError
+                            ? "Les options de livraison sont momentanément indisponibles. Réessayez dans un instant."
+                            : "Aucune option de livraison n’est disponible pour cette quantité. Modifiez la quantité ou réessayez."}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={retryShippingConfiguration}
+                        disabled={!shippingConfigurationLoaded}
+                      >
+                        Réessayer
+                      </button>
+                    </div>
+                  )}
                   {effectiveShippingId === MONDIAL_RELAY_POINT_RELAIS_ID && (
                     <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
                       <p role="note" style={{ margin: 0, fontSize: 12 }}>
-                        {shippingQuote.price === null
-                          ? "Le tarif contractuel reste à confirmer."
-                          : "Le tarif est calculé à partir de la grille contractuelle."}
+                        {checkoutEnabled
+                          ? "Le paiement sécurisé sera proposé à l’étape suivante."
+                          : "Le paiement est momentanément indisponible. Veuillez réessayer."}
                       </p>
                       <p style={{ margin: 0, fontSize: 12 }}>
                         La recherche peut utiliser le code postal, la ville ou
@@ -1741,13 +1805,14 @@ function ProductDetails({ productId }: { productId: string }) {
                         letterSpacing: "0.05em",
                       }}
                     >
-                      {selectedShipping
-                        ? `${selectedShipping.shortLabel} - ${
-                            shippingQuote.price === null
-                              ? "À confirmer"
-                              : `${formatProductAmount(shippingQuote.price)} €`
-                          }`
-                        : "Mode non selectionne"}
+                      {selectedShipping ? (
+                        <span style={{ display: "grid", textAlign: "right", gap: 3 }}>
+                          <span>{selectedShipping.shortLabel}</span>
+                          <strong>{formatEuro(shippingQuote.price ?? 0)}</strong>
+                        </span>
+                      ) : (
+                        "Aucun mode disponible"
+                      )}
                     </span>
                   </div>
 
@@ -1769,7 +1834,7 @@ function ProductDetails({ productId }: { productId: string }) {
                         letterSpacing: "0.08em",
                       }}
                     >
-                      Delai de livraison estime
+                      Délai estimé
                     </span>
                     <span
                       style={{
@@ -1779,7 +1844,38 @@ function ProductDetails({ productId }: { productId: string }) {
                         letterSpacing: "0.05em",
                       }}
                     >
-                      {selectedShipping?.estimatedDelay || "A choisir"}
+                      {selectedShipping?.estimatedDelay || "Non disponible"}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: "12px 22px",
+                      borderBottom: "1px solid #f5edd8",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: "'Jost',sans-serif",
+                        fontSize: "11px",
+                        color: "#a08060",
+                        letterSpacing: "0.08em",
+                      }}
+                    >
+                      Préparation
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: "'Jost',sans-serif",
+                        fontSize: "12px",
+                        color: "var(--mid)",
+                        letterSpacing: "0.05em",
+                      }}
+                    >
+                      {preparationDays} jours ouvrés
                     </span>
                   </div>
 

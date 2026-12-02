@@ -13,6 +13,7 @@ sudo tee "$root/.env" >/dev/null <<EOF
 APP_IMAGE=$IMAGE:$GITHUB_SHA
 BACKUP_IMAGE=$IMAGE-backup:$GITHUB_SHA
 POSTGRES_IMAGE=$IMAGE-postgres:$GITHUB_SHA
+PROXY_IMAGE=$IMAGE-proxy:$GITHUB_SHA
 DOMAIN=maison-miroir.test
 ACME_EMAIL=qa-owner@example.test
 PROXY_TLS_MODE=staging

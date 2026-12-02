@@ -73,7 +73,7 @@ const verifiedBackupPosition = releaseScript.indexOf(
   "docker compose --env-file .env -f compose.yml run --rm --no-deps backup --once",
 );
 const migrationPosition = releaseScript.indexOf(
-  "APP_IMAGE=\"$image\" docker compose --env-file .env -f compose.yml run --rm --no-deps migrate",
+  "APP_IMAGE=\"$image\" PROXY_IMAGE=\"$proxy_image\" docker compose --env-file .env -f compose.yml run --rm --no-deps migrate",
 );
 assert(verifiedBackupPosition >= 0, "release must create and verify a fresh PostgreSQL backup");
 assert(migrationPosition > verifiedBackupPosition, "backup must complete before schema migration");
@@ -136,9 +136,15 @@ assert(
   "production image publication must be restricted to main",
 );
 assert(
-  imageWorkflow.includes(nginxDigest) &&
-    fs.readFileSync("ops/compose.yml", "utf8").includes(nginxDigest),
-  "the scanned and deployed Nginx digest must match",
+  fs.readFileSync("ops/proxy/Dockerfile", "utf8").includes(nginxDigest) &&
+    imageWorkflow.includes('"$IMAGE-proxy:$GITHUB_SHA"') &&
+    imageWorkflow.includes('-f ops/proxy/Dockerfile') &&
+    fs.readFileSync("ops/compose.yml", "utf8").includes('${PROXY_IMAGE:?') &&
+    fs.readFileSync("ops/test-runtime.sh", "utf8").includes('PROXY_IMAGE=$IMAGE-proxy:$GITHUB_SHA') &&
+    releaseWorkflow.includes('proxy_digest') &&
+    releaseScript.includes('PROXY_IMAGE=$proxy_image') &&
+    releaseScript.includes('"$proxy_revision" = "$revision"'),
+  "the patched proxy must be built, scanned, exercised and deployed from the verified revision and digest",
 );
 for (const value of [
   "actions/workflows/ovh-images.yml",

@@ -124,7 +124,7 @@ services:
       start_period: 45s
   proxy:
     <<: *hardened
-    image: nginx:stable-alpine-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900
+    image: ${PROXY_IMAGE:?Set the verified proxy image digest}
     user: "101:101"
     read_only: true
     cap_drop: [ALL]

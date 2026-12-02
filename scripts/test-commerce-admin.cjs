@@ -5,6 +5,7 @@ const Module = require("node:module");
 const ts = require("typescript");
 const { randomUUID } = require("node:crypto");
 const { PGlite } = require("@electric-sql/pglite");
+const { PDFDocument, PDFName } = require("pdf-lib");
 const { NextRequest } = require("next/server");
 
 async function main() {
@@ -63,6 +64,7 @@ async function main() {
       if (id === "@/lib/newsletterDb") return { database: () => pool, transaction };
       if (id === "./newsletterDb") return { database: () => pool, transaction };
       if (id === "@/lib/observability") return { securityEvent() {} };
+      if (id === "@/lib/pdfValidation") return load("lib/pdfValidation.ts");
       if (id === "@/lib/newsletter") return { emailReady: () => true };
       if (id === "@/lib/email") return {
         getEmailFrom: () => "noreply@example.test",
@@ -86,6 +88,9 @@ async function main() {
       if (id === "@/lib/orderStore") return load("lib/orderStore.ts");
       if (id === "@/lib/commerceNotifications") return load("lib/commerceNotifications.ts");
       if (id === "@/lib/adminOrderPresentation") return load("lib/adminOrderPresentation.ts");
+      if (id === "@/lib/commercePreparationPdf") return {
+        buildCommercePreparationPdf: async (order) => Buffer.from(order.orderId),
+      };
       if (id === "@/lib/adminPaypalRefund") return load("lib/adminPaypalRefund.ts");
       if (id === "@/lib/commerceSecurity") return { getPayPalProductionStatus: () => ({ configured: true }) };
       if (id === "@/lib/adminSettingsPatch") return load("lib/adminSettingsPatch.ts");
@@ -288,7 +293,185 @@ async function main() {
   assert.equal(Number(dashboardData.commerce.discountsCents), 500);
   assert.equal(Number(dashboardData.commerce.refundsCents), 100);
 
+  const secondOrder = {
+    ...orderRecord,
+    orderId: "MM-2026-CD123457",
+    paypalOrderId: "PAYPAL-CD123457",
+    customer: { ...orderRecord.customer, firstName: "Bea", email: "bea@example.test" },
+    shipping: {
+      ...orderRecord.shipping,
+      mondialRelayShipment: {
+        status: "created",
+        shipmentNumber: "MR-SYNTH-12345",
+        labelUrl: "synthetic-label",
+        labelAvailable: true,
+      },
+    },
+  };
+  await query(
+    "INSERT INTO mm_orders(order_id,paypal_order_id,record) VALUES($1,$2,$3)",
+    [secondOrder.orderId, secondOrder.paypalOrderId, JSON.stringify(secondOrder)],
+  );
+  await query(
+    `INSERT INTO mm_commerce_order_financials
+      (order_id,paypal_order_id,paypal_capture_id,payment_status,shipment_status,
+       subtotal_cents,shipping_cents,total_cents)
+     VALUES($1,$2,'CAPTURE-CD123457','paid','unfulfilled',2990,490,3480)`,
+    [secondOrder.orderId, secondOrder.paypalOrderId],
+  );
+  const syntheticLabelDocument = await PDFDocument.create();
+  syntheticLabelDocument.addPage();
+  const syntheticLabel = Buffer.from(await syntheticLabelDocument.save());
+  await query(
+    "INSERT INTO mm_mondial_relay_shipment_labels(order_id,pdf) VALUES($1,$2)",
+    [secondOrder.orderId, syntheticLabel],
+  );
+  const crossCustomerAda = await customerDetail.GET(
+    new NextRequest("https://admin.test/api/admin/customers/ada%40example.test"),
+    { params: Promise.resolve({ email: "ada@example.test" }) },
+  );
+  const crossCustomerBea = await customerDetail.GET(
+    new NextRequest("https://admin.test/api/admin/customers/bea%40example.test"),
+    { params: Promise.resolve({ email: "bea@example.test" }) },
+  );
+  assert.deepEqual(
+    (await crossCustomerAda.json()).orders.map((order) => order.orderId),
+    [orderRecord.orderId],
+  );
+  assert.deepEqual(
+    (await crossCustomerBea.json()).orders.map((order) => order.orderId),
+    [secondOrder.orderId],
+  );
+  const missingCustomer = await customerDetail.GET(
+    new NextRequest(
+      "https://admin.test/api/admin/customers/unknown%40example.test",
+    ),
+    { params: Promise.resolve({ email: "unknown@example.test" }) },
+  );
+  assert.equal(missingCustomer.status, 404);
+  const malformedCustomer = await customerDetail.GET(
+    new NextRequest("https://admin.test/api/admin/customers/not-an-email"),
+    { params: Promise.resolve({ email: "not-an-email" }) },
+  );
+  assert.equal(malformedCustomer.status, 400);
+
   const orderAdmin = load("app/api/admin/orders/[orderId]/route.ts");
+  const secondOrderDetail = await orderAdmin.GET(
+    new NextRequest(`https://admin.test/api/admin/orders/${secondOrder.orderId}`),
+    { params: Promise.resolve({ orderId: secondOrder.orderId }) },
+  );
+  assert.equal(
+    (await secondOrderDetail.json()).order.customer.email,
+    "bea@example.test",
+  );
+  const preparationSheet = load(
+    "app/api/admin/orders/[orderId]/preparation-sheet/route.ts",
+  );
+  const preparationResponse = await preparationSheet.GET(
+    new NextRequest(
+      `https://admin.test/api/admin/orders/${secondOrder.orderId}/preparation-sheet`,
+    ),
+    { params: Promise.resolve({ orderId: secondOrder.orderId }) },
+  );
+  assert.equal(preparationResponse.status, 200);
+  assert.equal(
+    preparationResponse.headers.get("cache-control"),
+    "private, no-store",
+  );
+  assert.equal(await preparationResponse.text(), secondOrder.orderId);
+  const labelRoute = load(
+    "app/api/admin/orders/[orderId]/mondial-relay/label/route.ts",
+  );
+  const labelResponse = await labelRoute.GET(
+    new NextRequest(
+      `https://admin.test/api/admin/orders/${secondOrder.orderId}/mondial-relay/label`,
+    ),
+    { params: Promise.resolve({ orderId: secondOrder.orderId }) },
+  );
+  assert.equal(labelResponse.status, 200);
+  assert.equal(labelResponse.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(
+    Buffer.from(await labelResponse.arrayBuffer()),
+    syntheticLabel,
+  );
+  const activeLabelDocument = await PDFDocument.create();
+  activeLabelDocument.addPage();
+  activeLabelDocument.catalog.set(
+    PDFName.of("OpenAction"),
+    activeLabelDocument.context.obj({ S: PDFName.of("JavaScript") }),
+  );
+  const activeLabel = Buffer.from(await activeLabelDocument.save());
+  await query(
+    "UPDATE mm_mondial_relay_shipment_labels SET pdf=$2 WHERE order_id=$1",
+    [secondOrder.orderId, activeLabel],
+  );
+  const unsafeLabelResponse = await labelRoute.GET(
+    new NextRequest(
+      `https://admin.test/api/admin/orders/${secondOrder.orderId}/mondial-relay/label`,
+    ),
+    { params: Promise.resolve({ orderId: secondOrder.orderId }) },
+  );
+  assert.equal(unsafeLabelResponse.status, 502);
+  const thirdOrder = {
+    ...secondOrder,
+    orderId: "MM-2026-EF123458",
+    paypalOrderId: "PAYPAL-EF123458",
+  };
+  await query(
+    "INSERT INTO mm_orders(order_id,paypal_order_id,record) VALUES($1,$2,$3)",
+    [thirdOrder.orderId, thirdOrder.paypalOrderId, JSON.stringify(thirdOrder)],
+  );
+  await query(
+    "UPDATE mm_mondial_relay_shipment_labels SET pdf=$2 WHERE order_id=$1",
+    [secondOrder.orderId, syntheticLabel],
+  );
+  await query(
+    "INSERT INTO mm_mondial_relay_shipment_labels(order_id,pdf) VALUES($1,$2)",
+    [thirdOrder.orderId, syntheticLabel],
+  );
+  const batchLabels = load(
+    "app/api/admin/orders/mondial-relay/labels/route.ts",
+  );
+  const batchRequest = (orderIds) =>
+    new NextRequest(
+      "https://admin.test/api/admin/orders/mondial-relay/labels",
+      {
+        method: "POST",
+        headers: {
+          origin: "https://admin.test",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ orderIds }),
+      },
+    );
+  const batchResponse = await batchLabels.POST(
+    batchRequest([secondOrder.orderId, thirdOrder.orderId]),
+  );
+  assert.equal(batchResponse.status, 200);
+  const mergedLabels = await PDFDocument.load(
+    Buffer.from(await batchResponse.arrayBuffer()),
+  );
+  assert.equal(mergedLabels.getPageCount(), 2);
+  await query(
+    "UPDATE mm_mondial_relay_shipment_labels SET pdf=$2 WHERE order_id=$1",
+    [thirdOrder.orderId, activeLabel],
+  );
+  const unsafeBatchResponse = await batchLabels.POST(
+    batchRequest([secondOrder.orderId, thirdOrder.orderId]),
+  );
+  assert.equal(unsafeBatchResponse.status, 502);
+  const otherOrderLabel = await labelRoute.GET(
+    new NextRequest(
+      `https://admin.test/api/admin/orders/${orderRecord.orderId}/mondial-relay/label`,
+    ),
+    { params: Promise.resolve({ orderId: orderRecord.orderId }) },
+  );
+  assert.equal(otherOrderLabel.status, 404);
+  const invalidOrder = await orderAdmin.GET(
+    new NextRequest("https://admin.test/api/admin/orders/../invalid"),
+    { params: Promise.resolve({ orderId: "../invalid" }) },
+  );
+  assert.equal(invalidOrder.status, 400);
   const shipmentUpdate = await orderAdmin.PATCH(
     req("https://admin.test/api/admin/orders/MM-2026-AB123456", "PATCH", {
       status: "Expediee",
@@ -467,6 +650,68 @@ async function main() {
   assert.equal(cancellationUpdate.status, 200);
   assert.equal(sentEmailCount, 4);
   assert.equal((await query("SELECT event_type,status FROM mm_commerce_email_events WHERE order_id=$1", [cancelledRecord.orderId])).rows[0].event_type, "cancellation");
+
+  const refundCallsBeforeUnauthorized = paypalRefundCallCount;
+  authorized = false;
+  assert.equal(
+    (
+      await orderAdmin.GET(
+        new NextRequest(
+          `https://admin.test/api/admin/orders/${secondOrder.orderId}`,
+        ),
+        { params: Promise.resolve({ orderId: secondOrder.orderId }) },
+      )
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await customerDetail.GET(
+        new NextRequest(
+          "https://admin.test/api/admin/customers/bea%40example.test",
+        ),
+        { params: Promise.resolve({ email: "bea@example.test" }) },
+      )
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await preparationSheet.GET(
+        new NextRequest(
+          `https://admin.test/api/admin/orders/${secondOrder.orderId}/preparation-sheet`,
+        ),
+        { params: Promise.resolve({ orderId: secondOrder.orderId }) },
+      )
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await labelRoute.GET(
+        new NextRequest(
+          `https://admin.test/api/admin/orders/${secondOrder.orderId}/mondial-relay/label`,
+        ),
+        { params: Promise.resolve({ orderId: secondOrder.orderId }) },
+      )
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await refundApi.POST(
+        req(
+          `https://admin.test/api/admin/orders/${orderRecord.orderId}/refund`,
+          "POST",
+          refundRequest,
+        ),
+        { params: Promise.resolve({ orderId: orderRecord.orderId }) },
+      )
+    ).status,
+    401,
+  );
+  assert.equal(paypalRefundCallCount, refundCallsBeforeUnauthorized);
+  authorized = true;
 
   console.log("Commerce admin tests passed (PGlite; email sender mocked, no real payments or external APIs).");
   global.fetch = originalFetch;

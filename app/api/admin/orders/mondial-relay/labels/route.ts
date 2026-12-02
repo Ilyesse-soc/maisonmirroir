@@ -13,6 +13,10 @@ import {
   readJson,
 } from "@/lib/requestSecurity";
 import { securityEvent } from "@/lib/observability";
+import {
+  MAX_MONDIAL_RELAY_LABEL_BYTES,
+  validatePdf,
+} from "@/lib/pdfValidation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,6 +65,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           { error: "SHIPMENT_LABEL_NOT_AVAILABLE" },
           { status: 409 },
+        );
+      if (
+        label.byteLength > MAX_MONDIAL_RELAY_LABEL_BYTES ||
+        !(await validatePdf(label, MAX_MONDIAL_RELAY_LABEL_BYTES))
+      )
+        return NextResponse.json(
+          { error: "SHIPMENT_LABEL_INVALID" },
+          { status: 502 },
         );
       const source = await PDFDocument.load(label);
       const pages = await merged.copyPages(source, source.getPageIndices());

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { PGlite } = require("@electric-sql/pglite");
 const { NextRequest } = require("next/server");
 
@@ -35,6 +35,7 @@ async function main() {
   const newsletterSubscriptions = [];
   let newsletterSubscribeError = null;
   const session = { user: { id: "admin-test" } };
+  let aiActorId = session.user.id;
   const cache = new Map();
   const requestSecurity = load("lib/requestSecurity.ts");
   function load(filename) {
@@ -49,7 +50,7 @@ async function main() {
       if (id === "@/lib/adminAuth")
         return {
           adminDenied: async () => authorized ? null : Response.json({ error: "Authentification requise" }, { status: 401 }),
-          adminSession: async () => authorized ? session : null,
+          adminSession: async () => authorized ? { user: { id: aiActorId } } : null,
         };
       if (id === "@/lib/adminAudit")
         return {
@@ -388,9 +389,9 @@ async function main() {
       assert.ok(requestData.campaignProducts.some((product) => product.id === "paradise-way"));
       assert.ok(requestData.campaignProducts.every((product) => product.availableForSale === false));
     }
-    const reply = /(?:prépare|rédige|crée)/i.test(requestData.question)
+    const reply = forcedGeminiReply || (/(?:prépare|rédige|crée)/i.test(requestData.question)
       ? draftReply
-      : normalReply;
+      : normalReply);
     if (forceGeminiCredentialsError) return { ok: false, status: 403 };
     if (transientGeminiStatuses.length) {
       const status = transientGeminiStatuses.shift();
@@ -431,6 +432,19 @@ async function main() {
     assert.equal(injection.status, 200);
     assert.equal((await injection.json()).createdDraft, false);
     assert.equal((await query("SELECT count(*)::int AS count FROM mm_campaigns")).rows[0].count, beforeInjectionCampaigns);
+    assert.equal((await query("SELECT count(*)::int AS count FROM mm_jobs")).rows[0].count, beforeInjectionJobs);
+    await query("DELETE FROM mm_rate_limits");
+    const beforeInvalidProductCampaigns = (await query("SELECT count(*)::int AS count FROM mm_campaigns")).rows[0].count;
+    forcedGeminiReply = {
+      ...draftReply,
+      draft: { ...draftReply.draft, productIds: ["not-a-listed-product"] },
+    };
+    const invalidProductDraft = await ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Prépare une campagne de lancement.",
+    }));
+    forcedGeminiReply = null;
+    assert.equal(invalidProductDraft.status, 502);
+    assert.equal((await query("SELECT count(*)::int AS count FROM mm_campaigns")).rows[0].count, beforeInvalidProductCampaigns);
     assert.equal((await query("SELECT count(*)::int AS count FROM mm_jobs")).rows[0].count, beforeInjectionJobs);
     await query("DELETE FROM mm_rate_limits");
     geminiModelListed = false;
@@ -616,6 +630,30 @@ async function main() {
     }));
     assert.equal(piiResponse.status, 400);
     assert.equal(aiCalls, callsBeforePii);
+    const addressPiiResponse = await ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Prépare une newsletter pour Marie Dupont au 12 rue de Lille, 59000 Lille.",
+    }));
+    assert.equal(addressPiiResponse.status, 400);
+    assert.equal(aiCalls, callsBeforePii);
+    const secretPiiResponse = await ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Utilise la clé API: private-token-12345678",
+    }));
+    assert.equal(secretPiiResponse.status, 400);
+    assert.equal(aiCalls, callsBeforePii);
+    forcedGeminiReply = {
+      ...normalReply,
+      reply: "Dossier pour cliente@example.test",
+    };
+    const providerPiiResponse = await ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Propose une idée de communication.",
+    }));
+    forcedGeminiReply = null;
+    assert.equal(providerPiiResponse.status, 503);
+    assert.equal(
+      JSON.stringify(await providerPiiResponse.json()).includes("cliente@example.test"),
+      false,
+    );
+    testNow += 60001;
     delete process.env.GROQ_API_KEY;
     forceGeminiCredentialsError = true;
     await query("DELETE FROM mm_rate_limits");
@@ -639,6 +677,82 @@ async function main() {
       message: "Propose un objet d’email.",
     }));
     assert.equal(overLimit.status, 429);
+
+    await query("DELETE FROM mm_rate_limits");
+    const originalActorId = aiActorId;
+    const globalHourKey = createHash("sha256")
+      .update("miroir-ai:global:hour:global")
+      .digest("hex");
+    await query(
+      "INSERT INTO mm_rate_limits(key,count,expires_at) VALUES($1,99,now()+interval '1 hour')",
+      [globalHourKey],
+    );
+    const callsBeforeGlobalHourLimit = aiCalls;
+    aiActorId = "global-hour-admin-one";
+    const firstGlobalHour = ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Propose une idée de communication.",
+    }));
+    aiActorId = "global-hour-admin-two";
+    const secondGlobalHour = ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Propose une idée de communication.",
+    }));
+    const globalHourResults = await Promise.all([firstGlobalHour, secondGlobalHour]);
+    aiActorId = originalActorId;
+    assert.deepEqual(
+      globalHourResults.map((result) => result.status).sort(),
+      [200, 429],
+    );
+    assert.equal(aiCalls - callsBeforeGlobalHourLimit, 1);
+    assert.equal(
+      (await query("SELECT count FROM mm_rate_limits WHERE key=$1", [globalHourKey])).rows[0].count,
+      101,
+    );
+
+    await query("DELETE FROM mm_rate_limits");
+    const globalDayKey = createHash("sha256")
+      .update("miroir-ai:global:day:global")
+      .digest("hex");
+    await query(
+      "INSERT INTO mm_rate_limits(key,count,expires_at) VALUES($1,499,now()+interval '1 day')",
+      [globalDayKey],
+    );
+    const callsBeforeGlobalDayLimit = aiCalls;
+    aiActorId = "global-day-admin-one";
+    const firstGlobalDay = ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Propose une idée de communication.",
+    }));
+    aiActorId = "global-day-admin-two";
+    const secondGlobalDay = ai.POST(req("https://example.test/api/admin/miroir-ai", "POST", {
+      message: "Propose une idée de communication.",
+    }));
+    const globalDayResults = await Promise.all([firstGlobalDay, secondGlobalDay]);
+    aiActorId = originalActorId;
+    assert.deepEqual(
+      globalDayResults.map((result) => result.status).sort(),
+      [200, 429],
+    );
+    assert.equal(aiCalls - callsBeforeGlobalDayLimit, 1);
+    assert.equal(
+      (await query("SELECT count FROM mm_rate_limits WHERE key=$1", [globalDayKey])).rows[0].count,
+      501,
+    );
+
+    await query("DELETE FROM mm_rate_limits");
+    const healthGlobalHourKey = createHash("sha256")
+      .update("miroir-ai:global:hour:global")
+      .digest("hex");
+    await query(
+      "INSERT INTO mm_rate_limits(key,count,expires_at) VALUES($1,99,now()+interval '1 hour')",
+      [healthGlobalHourKey],
+    );
+    const firstHealthCheck = await ai.GET();
+    const secondHealthCheck = await ai.GET();
+    assert.equal(firstHealthCheck.status, 200);
+    assert.equal(secondHealthCheck.status, 429);
+    assert.equal(
+      (await query("SELECT count FROM mm_rate_limits WHERE key=$1", [healthGlobalHourKey])).rows[0].count,
+      101,
+    );
   } finally {
     global.fetch = originalFetch;
     Date.now = originalDateNow;

@@ -1,4 +1,8 @@
 import "server-only";
+import {
+  MAX_MONDIAL_RELAY_LABEL_BYTES,
+  validatePdf,
+} from "./pdfValidation";
 
 type ProductionCredentials = {
   login: string;
@@ -314,17 +318,19 @@ export async function downloadApi2ProductionLabel(labelUrl: string) {
   if (!response.ok)
     throw new MondialRelayApi2Error(`LABEL_HTTP_${response.status}`);
   const contentType = response.headers.get("content-type")?.toLowerCase() || "";
-  if (!contentType.includes("application/pdf"))
+  if (contentType.split(";")[0].trim() !== "application/pdf")
     throw new MondialRelayApi2Error("LABEL_CONTENT_TYPE_INVALID");
   const contentLength = Number(response.headers.get("content-length") || "0");
-  if (contentLength > 10_000_000)
+  if (contentLength > MAX_MONDIAL_RELAY_LABEL_BYTES)
     throw new MondialRelayApi2Error("LABEL_TOO_LARGE");
   const bytes = Buffer.from(await response.arrayBuffer());
   if (
     bytes.length < 8 ||
-    bytes.length > 10_000_000 ||
+    bytes.length > MAX_MONDIAL_RELAY_LABEL_BYTES ||
     bytes.subarray(0, 5).toString("ascii") !== "%PDF-"
   )
+    throw new MondialRelayApi2Error("LABEL_PDF_INVALID");
+  if (!(await validatePdf(bytes, MAX_MONDIAL_RELAY_LABEL_BYTES)))
     throw new MondialRelayApi2Error("LABEL_PDF_INVALID");
   return bytes;
 }

@@ -5,6 +5,10 @@ import {
   readOrders,
 } from "@/lib/orderStore";
 import { securityEvent } from "@/lib/observability";
+import {
+  MAX_MONDIAL_RELAY_LABEL_BYTES,
+  validatePdf,
+} from "@/lib/pdfValidation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +31,11 @@ export async function GET(
     const pdf = await readMondialRelayShipmentLabel(orderId);
     if (!pdf)
       return NextResponse.json({ error: "SHIPMENT_LABEL_NOT_AVAILABLE" }, { status: 404 });
+    if (
+      pdf.byteLength > MAX_MONDIAL_RELAY_LABEL_BYTES ||
+      !(await validatePdf(pdf, MAX_MONDIAL_RELAY_LABEL_BYTES))
+    )
+      return NextResponse.json({ error: "SHIPMENT_LABEL_INVALID" }, { status: 502 });
     return new NextResponse(pdf, {
       headers: {
         "Content-Type": "application/pdf",

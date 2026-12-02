@@ -76,6 +76,12 @@ else process.env.REAL_SHIPPING_ENABLED = savedRealShipping;
 if (savedShipmentCreation === undefined) delete process.env.REAL_SHIPMENT_CREATION_ENABLED;
 else process.env.REAL_SHIPMENT_CREATION_ENABLED = savedShipmentCreation;
 const commerceSecurity = loadTypeScript("lib/commerceSecurity.ts", {
+  "./pdfValidation": {
+    MAX_PDF_BYTES: 2 * 1024 * 1024,
+    validatePdf: async (bytes) =>
+      bytes.byteLength >= 8 &&
+      bytes.subarray(0, 5).toString("ascii") === "%PDF-",
+  },
   "./products": {
     products: [
       {
@@ -252,7 +258,14 @@ const tracking = api1.parseMondialRelayTrackingResponse(
 assert.equal(tracking.summary, "En transit");
 assert.equal(tracking.events[0].location, "Poissy");
 
-const api2 = loadTypeScript("lib/mondialRelayApi2.ts");
+const api2 = loadTypeScript("lib/mondialRelayApi2.ts", {
+  "./pdfValidation": {
+    MAX_MONDIAL_RELAY_LABEL_BYTES: 10_000_000,
+    validatePdf: async (bytes) =>
+      bytes.byteLength >= 8 &&
+      bytes.subarray(0, 5).toString("ascii") === "%PDF-",
+  },
+});
 const shipmentRequest = api2.buildApi2ProductionRequest(
   { login: "test&login", password: "test<password>", customerId: "TEST01" },
   {

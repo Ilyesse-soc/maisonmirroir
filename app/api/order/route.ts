@@ -1,6 +1,7 @@
 import { markCartOrdered } from "@/lib/abandonedCarts";
 import {
   incomingOrderSchema,
+  validateCheckoutAttachments,
 } from "@/lib/commerceSecurity";
 import { captureAndVerifyPayPalOrder } from "@/lib/commerceSecurity";
 import {
@@ -188,6 +189,8 @@ export async function POST(req: NextRequest) {
         { error: "CHECKOUT_PROOF_MISMATCH_OR_EXPIRED" },
         { status: 409 },
       );
+    if (!(await validateCheckoutAttachments(rawBody.order.attachments || [])))
+      return NextResponse.json({ error: "ATTACHMENT_INVALID" }, { status: 400 });
     if (reservation.status === "completed" && reservation.order_id) {
       const completed = await finalizeCommercePayment(
         rawBody.paypalOrderId,

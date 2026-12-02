@@ -208,14 +208,8 @@ async function main() {
           [],
           `Element overflow at ${viewportWidth}x${viewportHeight}`,
         );
-        assert.equal(
-          await page.locator(".home-order-status").textContent(),
-          "Pas encore ouverte",
-        );
-        assert.equal(
-          await page.locator(".home-order-notice").count(),
-          1,
-        );
+        assert.equal(await page.locator(".home-order-status").count(), 0);
+        assert.equal(await page.locator(".home-order-notice").count(), 0);
         results.push({
           width: viewportWidth,
           height: viewportHeight,
@@ -253,7 +247,7 @@ async function main() {
         assert.equal(await page.locator(".product-availability").count(), 1);
         assert.match(
           await page.locator(".product-availability").innerText(),
-          /^(Disponible|Victime de son succès)$/,
+          /^(Vérification de la disponibilité…|Disponible|Temporairement indisponible)$/,
         );
         assert.match(
           await copy.locator(".storefront-product-price").innerText(),

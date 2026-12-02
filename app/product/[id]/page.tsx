@@ -54,9 +54,6 @@ function UnavailableProduct({ product }: { product: Product }) {
         <div className="product-detail-copy">
           <p className="storefront-eyebrow">{product.categoryLabel}</p>
           <h1>{product.name}</h1>
-          <p className="product-availability" role="status">
-            Bientôt disponible - les commandes ne sont pas encore ouvertes.
-          </p>
           <p className="storefront-lede">{product.description}</p>
           <p className="storefront-product-price">
             {formatEuro(product.price)}
@@ -66,11 +63,6 @@ function UnavailableProduct({ product }: { product: Product }) {
               <li key={feature}>{feature}</li>
             ))}
           </ul>
-          <p className="storefront-note product-detail-note">
-            Le stock et les modalités de vente seront confirmés avant
-            l’ouverture. Aucun paiement ne peut être effectué pour ce produit
-            pour le moment.
-          </p>
           <Link className="storefront-cta" href="/catalogue">
             Retour à la collection
           </Link>
@@ -648,15 +640,11 @@ function ProductDetails({ productId }: { productId: string }) {
             >
               {product.name}
             </h1>
-            {inventoryManaged ? (
+            {inventoryManaged && (
               <p className="product-availability" role="status">
                 {!catalogLoaded ? "Vérification de la disponibilité…" : isAvailable ? "Disponible" : "Temporairement indisponible"}
               </p>
-            ) : product.availableForSale !== true ? (
-              <p className="product-availability" role="status">
-                Bientôt disponible - les commandes ne sont pas encore ouvertes.
-              </p>
-            ) : null}
+            )}
             {inventoryManaged ? (
               <>
                 <p className="storefront-lede">{product.description}</p>

@@ -45,6 +45,7 @@ jobs:
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" .
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE-backup:$GITHUB_SHA" -f ops/backup/Dockerfile .
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE-postgres:$GITHUB_SHA" -f ops/postgres/Dockerfile .
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE-proxy:$GITHUB_SHA" -f ops/proxy/Dockerfile .
       - name: Reject high and critical image vulnerabilities
         env:
           IMAGE: ghcr.io/ilyesse-soc/maisonmirroir
@@ -52,7 +53,7 @@ jobs:
         run: |
           set -eu
           failed=0
-          for target in "$IMAGE:$GITHUB_SHA" "$IMAGE-backup:$GITHUB_SHA" "$IMAGE-postgres:$GITHUB_SHA" 'nginx@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900'; do
+          for target in "$IMAGE:$GITHUB_SHA" "$IMAGE-backup:$GITHUB_SHA" "$IMAGE-postgres:$GITHUB_SHA" "$IMAGE-proxy:$GITHUB_SHA"; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image --exit-code 1 --severity HIGH,CRITICAL "$target" || failed=1
           done
           exit "$failed"
@@ -68,8 +69,11 @@ jobs:
           docker push "$IMAGE:$GITHUB_SHA"
           docker push "$IMAGE-backup:$GITHUB_SHA"
           docker push "$IMAGE-postgres:$GITHUB_SHA"
+          docker push "$IMAGE-proxy:$GITHUB_SHA"
           docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{index .RepoDigests 0}}' > app-image.txt
           docker image inspect "$IMAGE-backup:$GITHUB_SHA" --format '{{index .RepoDigests 0}}' > backup-image.txt
           docker image inspect "$IMAGE-postgres:$GITHUB_SHA" --format '{{index .RepoDigests 0}}' > postgres-image.txt
+          docker image inspect "$IMAGE-proxy:$GITHUB_SHA" --format '{{index .RepoDigests 0}}' > proxy-image.txt
           printf 'App image: `%s`\n\nBackup image: `%s`\n' "$(cat app-image.txt)" "$(cat backup-image.txt)" >> "$GITHUB_STEP_SUMMARY"
           printf '\nPostgreSQL image: `%s`\n' "$(cat postgres-image.txt)" >> "$GITHUB_STEP_SUMMARY"
+          printf '\nProxy image: `%s`\n' "$(cat proxy-image.txt)" >> "$GITHUB_STEP_SUMMARY"

@@ -25,6 +25,7 @@ jobs:
     outputs:
       should_deploy: ${{ steps.source.outputs.should_deploy }}
       app_digest: ${{ steps.image.outputs.app_digest }}
+      proxy_digest: ${{ steps.image.outputs.proxy_digest }}
       head_sha: ${{ steps.source.outputs.head_sha }}
       auto_deploy: ${{ steps.source.outputs.auto_deploy }}
     steps:
@@ -78,6 +79,13 @@ jobs:
           digest="$(docker image inspect "$image" --format '{{ index .RepoDigests 0 }}' | sed 's|^ghcr.io/[^@]*@||')"
           printf '%s' "$digest" | grep -Eq '^sha256:[a-f0-9]{64}$'
           printf 'app_digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          proxy="ghcr.io/$repository-proxy:$HEAD_SHA"
+          docker pull "$proxy"
+          proxy_revision="$(docker image inspect "$proxy" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          test "$proxy_revision" = "$HEAD_SHA"
+          proxy_digest="$(docker image inspect "$proxy" --format '{{ index .RepoDigests 0 }}' | sed 's|^ghcr.io/[^@]*@||')"
+          printf '%s' "$proxy_digest" | grep -Eq '^sha256:[a-f0-9]{64}$'
+          printf 'proxy_digest=%s\n' "$proxy_digest" >> "$GITHUB_OUTPUT"
   release:
     needs: validate-image
     if: needs.validate-image.outputs.should_deploy == 'true'
@@ -91,6 +99,7 @@ jobs:
       - name: Validate and deploy through the restricted SSH command
         env:
           APP_DIGEST: ${{ needs.validate-image.outputs.app_digest }}
+          PROXY_DIGEST: ${{ needs.validate-image.outputs.proxy_digest }}
           OVH_HOST: ${{ vars.OVH_HOST }}
           OVH_PORT: ${{ vars.OVH_SSH_PORT }}
           OVH_KNOWN_HOSTS: ${{ vars.OVH_KNOWN_HOSTS }}
@@ -99,6 +108,7 @@ jobs:
         run: |
           set -eu
           printf '%s' "$APP_DIGEST" | grep -Eq '^sha256:[a-f0-9]{64}$'
+          printf '%s' "$PROXY_DIGEST" | grep -Eq '^sha256:[a-f0-9]{64}$'
           test -n "$OVH_HOST"
           test -n "$OVH_KNOWN_HOSTS"
           test -n "$OVH_KEY"
@@ -106,4 +116,4 @@ jobs:
           mkdir -p "$HOME/.ssh"
           printf '%s\n' "$OVH_KEY" > "$HOME/.ssh/ovh_deploy"
           printf '%s\n' "$OVH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          printf '%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_PULL_TOKEN" | ssh -T -i "$HOME/.ssh/ovh_deploy" -p "${OVH_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 "mmdeploy@$OVH_HOST" "deploy $APP_DIGEST"
+          printf '%s\n%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_PULL_TOKEN" "$PROXY_DIGEST" | ssh -T -i "$HOME/.ssh/ovh_deploy" -p "${OVH_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 "mmdeploy@$OVH_HOST" "deploy $APP_DIGEST"

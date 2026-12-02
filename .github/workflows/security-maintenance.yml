@@ -49,6 +49,7 @@ jobs:
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" .
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE-backup:$GITHUB_SHA" -f ops/backup/Dockerfile .
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE-postgres:$GITHUB_SHA" -f ops/postgres/Dockerfile .
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE-proxy:$GITHUB_SHA" -f ops/proxy/Dockerfile .
       - name: Exercise the isolated stack and proxy
         env:
           IMAGE: maison-miroir-maintenance
@@ -57,11 +58,10 @@ jobs:
         env:
           IMAGE: maison-miroir-maintenance
           TRIVY: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-          NGINX_IMAGE: nginx:stable-alpine-slim@sha256:8c950211a641ec5b23f265450517001f6bcca533666120ebe36cb4cff3d00a55
         run: |
           set -eu
           docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" "$TRIVY" config --exit-code 1 --severity HIGH,CRITICAL /src
-          for target in "$IMAGE:$GITHUB_SHA" "$IMAGE-backup:$GITHUB_SHA" "$IMAGE-postgres:$GITHUB_SHA" "$NGINX_IMAGE"; do
+          for target in "$IMAGE:$GITHUB_SHA" "$IMAGE-backup:$GITHUB_SHA" "$IMAGE-postgres:$GITHUB_SHA" "$IMAGE-proxy:$GITHUB_SHA"; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image --exit-code 1 --severity HIGH,CRITICAL "$target"
           done
       - name: Check public HTTPS, security headers, health, and certificate expiry

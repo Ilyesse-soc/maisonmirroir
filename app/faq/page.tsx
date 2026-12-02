@@ -6,9 +6,9 @@ export const metadata = {
 
 const questions = [
   {
-    question: "Quand les commandes ouvriront-elles ?",
+    question: "Comment passer commande ?",
     answer:
-      "La disponibilité de chaque produit est indiquée sur sa fiche. Lorsque la commande est activée, ajoutez les produits souhaités au panier et suivez les étapes du checkout.",
+      "La disponibilité de chaque produit est indiquée sur sa fiche. Ajoutez les produits disponibles au panier, choisissez votre livraison et suivez les étapes jusqu’au paiement.",
   },
   {
     question: "Quels sont les délais de préparation et de livraison ?",

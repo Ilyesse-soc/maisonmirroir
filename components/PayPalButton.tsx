@@ -123,7 +123,7 @@ export default function PayPalButton({
   if (!isAvailable) {
     return (
       <p role="status" style={{ fontSize: 13, lineHeight: 1.7 }}>
-        Victime de son succès
+        Temporairement indisponible
       </p>
     );
   }
@@ -326,7 +326,7 @@ export default function PayPalButton({
                 : message.includes("FIRSTPRINCESS1_INVALID")
                   ? "Ce code promotionnel est invalide."
                   : message.includes("INVENTORY_UNAVAILABLE")
-                    ? "Victime de son succès"
+                    ? "Temporairement indisponible"
                     : `Erreur de paiement (${message}). Veuillez réessayer.`,
             );
           }}

@@ -418,7 +418,7 @@ export default function CheckoutPage() {
                               ? "Aucune livraison n’est disponible pour cette commande."
                               : checkoutEnabled
                                 ? "Le paiement PayPal sécurisé est proposé à l’étape suivante."
-                                : "Les commandes et paiements ne sont pas encore ouverts."}
+                                : "Le paiement est momentanément indisponible. Veuillez réessayer."}
                           </p>
                           <p style={{ margin: 0, fontSize: 12, color: theme.textMid }}>
                             La recherche peut utiliser le code postal, la ville

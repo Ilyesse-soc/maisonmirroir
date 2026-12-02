@@ -337,7 +337,7 @@ export function CartProvider({
           const catalog = await fetchPublicCatalog();
           const entry = catalog[item.productId];
           if (!entry?.available) {
-            setFlashMessage("Victime de son succès");
+            setFlashMessage("Temporairement indisponible");
             return false;
           }
           accepted = { ...item, unitPrice: entry.price };

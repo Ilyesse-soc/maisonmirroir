@@ -13,7 +13,7 @@ export default function PublicCatalogMeta({
   fallbackAvailable?: boolean;
   className?: string;
 }) {
-  const { getProductPrice, isProductAvailable } = useCart();
+  const { getProductPrice, isProductAvailable, catalogLoaded } = useCart();
   const price = getProductPrice(productId, fallbackPrice);
   const available = isProductAvailable(productId, fallbackAvailable);
   return (
@@ -31,7 +31,7 @@ export default function PublicCatalogMeta({
         {price.toFixed(2).replace(".", ",")} €
       </span>
       <span className="storefront-status">
-        {available ? "Disponible" : "Victime de son succès"}
+        {!catalogLoaded ? "Vérification de la disponibilité…" : available ? "Disponible" : "Temporairement indisponible"}
       </span>
     </div>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HomeOrderNotice from "@/components/HomeOrderNotice";
 import HomeVideoCarousel from "@/components/HomeVideoCarousel";
 import ProductImageGallery from "@/components/ProductImageGallery";
 import { launchCollectionProducts } from "@/lib/products";
@@ -61,14 +62,7 @@ export default function HomePage() {
           </div>
 
           <div className="home-collection-footer">
-            <div className="home-order-notice" role="status">
-              <p className="storefront-eyebrow">Ouverture des commandes</p>
-              <p className="home-order-status">Pas encore ouverte</p>
-              <p>
-                Le stock et les modalités de vente seront confirmés avant
-                l’ouverture.
-              </p>
-            </div>
+            <HomeOrderNotice />
             <Link className="home-outline-link" href="/catalogue">
               Voir la collection <span aria-hidden="true">→</span>
             </Link>

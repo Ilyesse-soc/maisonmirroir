@@ -204,7 +204,7 @@ export default function CartDrawer() {
                             <p className="storefront-status" role="status">
                               {isProductAvailable(item.productId, true)
                                 ? "Disponible"
-                                : "Victime de son succès"}
+                                : "Temporairement indisponible"}
                             </p>
                           </div>
                           <span className="mm-cart-item-total">
@@ -319,7 +319,7 @@ export default function CartDrawer() {
                     PRÉPARER MA COMMANDE
                   </a>
                   <p id="cart-orders-notice">
-                    Les commandes ouvriront prochainement.
+                    Vérifiez les options de paiement à l’étape suivante.
                   </p>
                 </>
               )}

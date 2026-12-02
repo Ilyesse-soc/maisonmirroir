@@ -139,7 +139,7 @@ export default function Footer({
           </a>
           {shippingConfigurationLoaded && !checkoutEnabled && (
             <p className="storefront-footer-notice">
-              Les commandes ouvriront prochainement.
+              Le paiement est momentanément indisponible. Veuillez réessayer.
             </p>
           )}
         </div>

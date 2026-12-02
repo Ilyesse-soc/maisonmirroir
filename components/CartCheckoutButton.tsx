@@ -304,7 +304,7 @@ export default function CartCheckoutButton({
                 : message.includes("FIRSTPRINCESS1_INVALID")
                   ? "Ce code promotionnel est invalide."
                   : message.includes("INVENTORY_UNAVAILABLE")
-                    ? "Victime de son succès"
+                    ? "Temporairement indisponible"
                     : `Erreur de paiement (${message}). Veuillez réessayer.`,
             );
           }}

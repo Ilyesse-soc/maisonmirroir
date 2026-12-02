@@ -221,7 +221,7 @@ export default function CartPage() {
                           </p>
                           {!isProductAvailable(item.productId, true) && (
                             <p className="storefront-status" role="status">
-                              Victime de son succès
+                              Temporairement indisponible
                             </p>
                           )}
                         </div>

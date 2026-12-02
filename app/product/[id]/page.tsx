@@ -86,6 +86,7 @@ function ProductDetails({ productId }: { productId: string }) {
     availableShippingMethodIds,
     getProductPrice,
     isProductAvailable,
+    catalogLoaded,
   } = useCart();
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -335,7 +336,7 @@ function ProductDetails({ productId }: { productId: string }) {
 
   const handleAddToCart = async () => {
     if (!isAvailable) {
-      setError("Victime de son succès");
+      setError("Temporairement indisponible");
       return;
     }
     const q = parseQuantity(quantity);
@@ -377,13 +378,13 @@ function ProductDetails({ productId }: { productId: string }) {
         : [],
     });
     setError(
-      added ? "" : "Victime de son succès. Veuillez réessayer ultérieurement.",
+      added ? "" : "Temporairement indisponible. Veuillez réessayer ultérieurement.",
     );
   };
 
   const validateStep = () => {
     if (!isAvailable) {
-      setError("Victime de son succès");
+      setError("Temporairement indisponible");
       return;
     }
     if (step === "customize") {
@@ -611,7 +612,7 @@ function ProductDetails({ productId }: { productId: string }) {
             </h1>
             {inventoryManaged ? (
               <p className="product-availability" role="status">
-                {isAvailable ? "Disponible" : "Victime de son succès"}
+                {!catalogLoaded ? "Vérification de la disponibilité…" : isAvailable ? "Disponible" : "Temporairement indisponible"}
               </p>
             ) : product.availableForSale !== true ? (
               <p className="product-availability" role="status">
@@ -1038,7 +1039,7 @@ function ProductDetails({ productId }: { productId: string }) {
                 >
                   {isAvailable
                     ? "Continuer →"
-                    : "Victime de son succès"}
+                    : "Temporairement indisponible"}
                 </button>
                 <button
                   onClick={handleAddToCart}

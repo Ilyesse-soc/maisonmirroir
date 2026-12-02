@@ -10,7 +10,7 @@ export default function CollectionProductGrid({
 }: {
   products: Product[];
 }) {
-  const { getProductPrice, isProductAvailable } = useCart();
+  const { getProductPrice, isProductAvailable, catalogLoaded } = useCart();
   return (
     <div className="storefront-products">
       {products.map((product) => (
@@ -28,12 +28,12 @@ export default function CollectionProductGrid({
               <h3>{product.name}</h3>
               <p>{product.description}</p>
               <span className="storefront-status">
-                {isProductAvailable(
+                {!catalogLoaded ? "Vérification de la disponibilité…" : isProductAvailable(
                   product.id,
                   product.availableForSale === true,
                 )
                   ? "Disponible"
-                  : "Victime de son succès"}
+                  : "Temporairement indisponible"}
               </span>
             </div>
             <span className="storefront-product-price">

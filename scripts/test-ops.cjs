@@ -151,10 +151,17 @@ for (const value of [
   ".head_branch",
   ".conclusion",
   "org.opencontainers.image.revision",
-  "auto-deploy:patch",
+  "workflow_run",
+  "printf 'should_deploy=true\\n'",
 ]) {
   assert(releaseWorkflow.includes(value), "release provenance validation is missing " + value);
 }
+assert(
+  releaseWorkflow.includes("environment: production") &&
+    releaseWorkflow.includes("group: ovh-production-release") &&
+    !releaseWorkflow.includes("auto-deploy:patch"),
+  "every verified main image must queue a serialized production release",
+);
 assert(
   releaseWorkflow.includes("tr '[:upper:]' '[:lower:]'") &&
     releaseWorkflow.includes('image="ghcr.io/$repository:$HEAD_SHA"'),

@@ -1,8 +1,15 @@
 import Link from "next/link";
-import HomeOrderNotice from "@/components/HomeOrderNotice";
+import type { Metadata } from "next";
 import HomeVideoCarousel from "@/components/HomeVideoCarousel";
 import ProductImageGallery from "@/components/ProductImageGallery";
 import { launchCollectionProducts } from "@/lib/products";
+
+export const metadata: Metadata = {
+  title: "Maison Miroir | Tote Bags & Modest Fashion",
+  description:
+    "Découvrez Maison Miroir, une marque de tote bags et d'accessoires féminins inspirée par la modestie, l'élégance et l'identité. Explorez notre collection For Modest Girls.",
+  alternates: { canonical: "https://maison-miroir.fr" },
+};
 
 export default function HomePage() {
   return (
@@ -62,7 +69,6 @@ export default function HomePage() {
           </div>
 
           <div className="home-collection-footer">
-            <HomeOrderNotice />
             <Link className="home-outline-link" href="/catalogue">
               Voir la collection <span aria-hidden="true">→</span>
             </Link>

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { products } from "./products";
 import type { ProductInfo } from "./orderTypes";
 import type { RelayPoint } from "./mondialRelayTypes";
+import { validatePdf, MAX_PDF_BYTES } from "./pdfValidation";
 const short = z.string().max(300);
 const item = z
   .object({
@@ -106,6 +107,19 @@ export const checkoutOrderSchema = orderPayloadSchema.superRefine((order, ctx) =
       ctx.addIssue({ code: "custom", path: ["attachments", index, "base64"], message: "Attachment does not match its declared type" });
   }
 });
+
+export async function validateCheckoutAttachments(
+  attachments: { contentType: string; base64: string }[],
+) {
+  for (const attachment of attachments) {
+    if (attachment.contentType !== "application/pdf") continue;
+    const bytes = Buffer.from(attachment.base64, "base64");
+    if (bytes.length > MAX_PDF_BYTES || !(await validatePdf(bytes)))
+      return false;
+  }
+  return true;
+}
+
 export const incomingOrderSchema = z
   .object({
     paymentMethod: z.enum(["PAYPAL", "CARD"]),

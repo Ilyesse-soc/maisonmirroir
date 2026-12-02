@@ -8,6 +8,11 @@ const fs = require("node:fs"),
   crypto = require("node:crypto");
 const { chromium } = require("@playwright/test"),
   { connectionOptions } = require("../lib/databaseConnection.mjs");
+const httpsPort = Number(process.env.QA_HTTPS_PORT || 3000);
+const appPort = Number(process.env.QA_APP_PORT || 3001);
+const baseUrl = `https://localhost:${httpsPort}`;
+const forwardedHost = `localhost:${httpsPort}`;
+const qaUrl = (path) => `${baseUrl}${path}`;
 async function main() {
   const config = JSON.parse(
     fs.readFileSync(".qa/runtime-secrets.json", "utf8"),
@@ -26,8 +31,8 @@ async function main() {
     ...config.secrets,
     NODE_ENV: "production",
     NEWSLETTER_DATABASE_URL: config.runtime.preview.NEWSLETTER_DATABASE_URL,
-    NEWSLETTER_SITE_URL: "https://localhost:3000",
-    BETTER_AUTH_URL: "https://localhost:3000",
+    NEWSLETTER_SITE_URL: baseUrl,
+    BETTER_AUTH_URL: baseUrl,
     ADMIN_EMAIL: email,
     EMAIL_ADMIN: email,
     OWNER_EMAIL: email,
@@ -42,7 +47,7 @@ async function main() {
   const server = spawn(
     process.execPath,
     ['.next/standalone/server.js'],
-    { env:{...env,HOSTNAME:'127.0.0.1',PORT:'3001'}, stdio: ["ignore", log, log], windowsHide: true },
+    { env: { ...env, HOSTNAME: "127.0.0.1", PORT: String(appPort) }, stdio: ["ignore", log, log], windowsHide: true },
   );
   const proxy = https.createServer(
     {
@@ -53,7 +58,7 @@ async function main() {
       const upstream = http.request(
         {
           host: "127.0.0.1",
-          port: 3001,
+          port: appPort,
           path: req.url,
           method: req.method,
           headers: {
@@ -61,8 +66,8 @@ async function main() {
             "x-forwarded-proto": "https",
             "x-forwarded-for": ip,
             "x-vercel-forwarded-for": ip,
-            "x-forwarded-host": "localhost:3000",
-            host: "localhost:3000",
+            "x-forwarded-host": forwardedHost,
+            host: forwardedHost,
           },
         },
         (r) => {
@@ -77,12 +82,12 @@ async function main() {
       req.pipe(upstream);
     },
   );
-  await new Promise((resolve) => proxy.listen(3000, "127.0.0.1", resolve));
+  await new Promise((resolve) => proxy.listen(httpsPort, "127.0.0.1", resolve));
   let browser, testUserId, draftId, duplicateId;
   try {
     for (let i = 0; i < 60; i++) {
       try {
-        if ((await fetch("http://127.0.0.1:3001/api/health")).ok) break;
+        if ((await fetch(`http://127.0.0.1:${appPort}/api/health`)).ok) break;
       } catch {}
       await new Promise((r) => setTimeout(r, 500));
     }
@@ -105,7 +110,7 @@ async function main() {
           if (!e.hadRecentInput) window.__metrics.cls += e.value;
       }).observe({ type: "layout-shift", buffered: true });
     });
-    const root = await page.goto("https://localhost:3000", {
+    const root = await page.goto(qaUrl("/"), {
       waitUntil: "networkidle",
     });
     assert.equal(root.status(), 200);
@@ -135,35 +140,48 @@ async function main() {
     );
     assert.equal(
       (
-        await context.request.get("https://localhost:3000/api/admin/orders")
+        await context.request.get(qaUrl("/api/admin/orders"))
       ).status(),
       401,
     );
     assert.equal(
       (
         await context.request.post(
-          "https://localhost:3000/api/admin-access/setup",
+          qaUrl("/api/admin-access/setup"),
           { data: { key: "0".repeat(64), password } },
         )
       ).status(),
       403,
     );
     await page.goto(
-      "https://localhost:3000/77774555474447777554555/initialiser#key=" +
+      qaUrl("/77774555474447777554555/initialiser#key=") +
         config.setup.preview,
       { waitUntil: "networkidle" },
     );
+    const forgedSessionValue = "forged-fixed-session-token";
+    await context.addCookies([
+      {
+        name: "__Secure-better-auth.session_token",
+        value: forgedSessionValue,
+        url: baseUrl,
+        httpOnly: true,
+        secure: true,
+        sameSite: "Strict",
+      },
+    ]);
+    assert.equal(
+      (await context.request.get(qaUrl("/api/admin/orders"))).status(),
+      401,
+    );
     await page.locator("input[name=password]").fill(password);
     await page.locator("input[name=confirmation]").fill(password);
-    await page.getByRole("button", { name: "Protéger mon espace" }).click();
+    await page.getByRole("button", { name: "Créer mon mot de passe" }).click();
     await page.waitForURL("**/77774555474447777554555");
     testUserId = (
       await db.query("SELECT id FROM mm_auth_user WHERE email=$1", [email])
     ).rows[0]?.id;
-    await page.locator("input[name=password]").fill(password);
-    await page.getByRole("button", { name: "Entrer dans mon espace" }).click();
     await page
-      .getByRole("heading", { name: "La correspondance MAISON MIROIR" })
+      .getByRole("heading", { name: "Tableau de bord" })
       .waitFor();
     const session = (await context.cookies()).find((c) =>
       c.name.includes("session_token"),
@@ -174,16 +192,64 @@ async function main() {
         session.secure &&
         session.sameSite === "Strict",
     );
+    assert.notEqual(session.value, forgedSessionValue);
+    const replayContext = await browser.newContext({
+      ignoreHTTPSErrors: true,
+    });
+    await replayContext.addCookies([
+      {
+        name: session.name,
+        value: session.value,
+        url: baseUrl,
+        httpOnly: session.httpOnly,
+        secure: session.secure,
+        sameSite: session.sameSite,
+      },
+    ]);
     assert.equal(
-      (
-        await context.request.get("https://localhost:3000/api/admin/orders")
-      ).status(),
+      (await replayContext.request.get(qaUrl("/api/admin/orders"))).status(),
       200,
     );
     assert.equal(
       (
+        await context.request.get(qaUrl("/api/admin/orders"))
+      ).status(),
+      200,
+    );
+    const expiryContext = await browser.newContext({
+      ignoreHTTPSErrors: true,
+    });
+    const expiryLogin = await expiryContext.request.post(
+      qaUrl("/api/admin-access/login"),
+      {
+        headers: { origin: baseUrl, "sec-fetch-site": "same-origin" },
+        data: { password },
+      },
+    );
+    assert.equal(expiryLogin.status(), 200);
+    const expirySession = (await expiryContext.cookies()).find((c) =>
+      c.name.includes("session_token"),
+    );
+    assert(expirySession);
+    assert.notEqual(expirySession.value, session.value);
+    const expiryRow = await db.query(
+      'SELECT id FROM mm_auth_session WHERE "userId"=$1 ORDER BY "createdAt" DESC LIMIT 1',
+      [testUserId],
+    );
+    assert(expiryRow.rows[0]);
+    await db.query(
+      'UPDATE mm_auth_session SET "expiresAt"=now()-interval \'1 minute\' WHERE id=$1',
+      [expiryRow.rows[0].id],
+    );
+    assert.equal(
+      (await expiryContext.request.get(qaUrl("/api/admin/orders"))).status(),
+      401,
+    );
+    await expiryContext.close();
+    assert.equal(
+      (
         await context.request.post(
-          "https://localhost:3000/api/admin-access/setup",
+          qaUrl("/api/admin-access/setup"),
           {
             data: {
               key: config.setup.preview,
@@ -197,7 +263,7 @@ async function main() {
     assert.equal(
       (
         await context.request.post(
-          "https://localhost:3000/api/admin/newsletter",
+          qaUrl("/api/admin/newsletter"),
           {
             headers: { origin: "https://evil.test" },
             data: {
@@ -210,7 +276,7 @@ async function main() {
       403,
     );
     const created = await context.request.post(
-      "https://localhost:3000/api/admin/newsletter",
+      qaUrl("/api/admin/newsletter"),
       {
         data: {
           action: "create",
@@ -225,7 +291,7 @@ async function main() {
     assert.equal(created.status(), 200);
     draftId = (await created.json()).id;
     const duplicated = await context.request.post(
-      "https://localhost:3000/api/admin/newsletter",
+      qaUrl("/api/admin/newsletter"),
       { data: { action: "duplicate", id: draftId } },
     );
     assert.equal(duplicated.status(), 200);
@@ -241,7 +307,7 @@ async function main() {
     assert.equal(
       (
         await context.request.post(
-          "https://localhost:3000/api/admin/newsletter",
+          qaUrl("/api/admin/newsletter"),
           { data: { action: "send-test", id: draftId } },
         )
       ).status(),
@@ -251,7 +317,7 @@ async function main() {
     assert.equal(
       (
         await context.request.post(
-          "https://localhost:3000/api/admin/newsletter",
+          qaUrl("/api/admin/newsletter"),
           { data: { action: "preview", id: draftId } },
         )
       ).status(),
@@ -260,13 +326,13 @@ async function main() {
     assert.equal(
       (
         await context.request.post(
-          "https://localhost:3000/api/admin/newsletter",
+          qaUrl("/api/admin/newsletter"),
           { data: { action: "approve", id: draftId, role: "admin" } },
         )
       ).status(),
       400,
     );
-    await page.reload({ waitUntil: "networkidle" });
+    await page.goto(qaUrl("/admin/newsletter"), { waitUntil: "networkidle" });
     await page
       .getByRole("heading", { name: "La correspondance MAISON MIROIR" })
       .waitFor();
@@ -285,19 +351,25 @@ async function main() {
     await page.locator("input[name=password]").waitFor();
     assert.equal(
       (
-        await context.request.get("https://localhost:3000/api/admin/orders")
+        await context.request.get(qaUrl("/api/admin/orders"))
+      ).status(),
+      401,
+    );
+    assert.equal(
+      (
+        await replayContext.request.get(qaUrl("/api/admin/orders"))
       ).status(),
       401,
     );
     for (let i = 0; i < 7; i++)
       await context.request.post(
-        "https://localhost:3000/api/admin-access/login",
+        qaUrl("/api/admin-access/login"),
         { data: { password: "A-wrong-temporary-password-2026!" } },
       );
     assert.equal(
       (
         await context.request.post(
-          "https://localhost:3000/api/admin-access/login",
+          qaUrl("/api/admin-access/login"),
           { data: { password } },
         )
       ).status(),

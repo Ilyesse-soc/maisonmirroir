@@ -400,6 +400,7 @@ export function getMondialRelayQuote(
     );
     if (
       !tier ||
+      !tier.confirmed ||
       typeof tier.weightGrams !== "number" ||
       !Number.isInteger(tier.weightGrams) ||
       tier.weightGrams < 1 ||

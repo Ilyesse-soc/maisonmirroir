@@ -12,6 +12,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: ovh-production-release
+  cancel-in-progress: false
 jobs:
   validate-image:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
@@ -21,15 +24,13 @@ jobs:
       actions: read
       contents: read
       packages: read
-      pull-requests: read
     outputs:
       should_deploy: ${{ steps.source.outputs.should_deploy }}
       app_digest: ${{ steps.image.outputs.app_digest }}
       proxy_digest: ${{ steps.image.outputs.proxy_digest }}
       head_sha: ${{ steps.source.outputs.head_sha }}
-      auto_deploy: ${{ steps.source.outputs.auto_deploy }}
     steps:
-      - name: Verify the successful main image workflow and classify its source
+      - name: Verify the successful main image workflow
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,18 +51,7 @@ jobs:
           test "$(printf '%s' "$run" | jq -r .conclusion)" = success
           head_sha="$(printf '%s' "$run" | jq -r .head_sha)"
           printf 'head_sha=%s\n' "$head_sha" >> "$GITHUB_OUTPUT"
-          should_deploy=true
-          auto_deploy=false
-          if [ "$EVENT_NAME" = workflow_run ]; then
-            prs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$head_sha/pulls")"
-            pr_number="$(printf '%s' "$prs" | jq -r '[.[] | select(.merged_at != null and .base.ref == "main" and .user.login == "dependabot[bot]" and any(.labels[]; .name == "auto-deploy:patch"))][0].number // empty')"
-            if [ -z "$pr_number" ]; then
-              should_deploy=false
-            else
-              auto_deploy=true
-            fi
-          fi
-          printf 'should_deploy=%s\nauto_deploy=%s\n' "$should_deploy" "$auto_deploy" >> "$GITHUB_OUTPUT"
+          printf 'should_deploy=true\n' >> "$GITHUB_OUTPUT"
       - name: Resolve and verify the immutable image digest
         id: image
         if: steps.source.outputs.should_deploy == 'true'
@@ -117,3 +107,18 @@ jobs:
           printf '%s\n' "$OVH_KEY" > "$HOME/.ssh/ovh_deploy"
           printf '%s\n' "$OVH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           printf '%s\n%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_PULL_TOKEN" "$PROXY_DIGEST" | ssh -T -i "$HOME/.ssh/ovh_deploy" -p "${OVH_PORT:-22}" -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 "mmdeploy@$OVH_HOST" "deploy $APP_DIGEST"
+  notify-indexnow:
+    needs: [validate-image, release]
+    if: needs.validate-image.outputs.should_deploy == 'true' && needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.validate-image.outputs.head_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Notify IndexNow about changed public pages
+        run: node scripts/indexnow-notify.mjs

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
+import type { Metadata } from "next";
 import ProductImageGallery from "@/components/ProductImageGallery";
 import PublicCatalogMeta from "@/components/PublicCatalogMeta";
 import { getProductsByCategory, categories } from "@/lib/products";
@@ -10,12 +11,37 @@ export function generateStaticParams() {
   return categories.map((c) => ({ slug: c.slug }));
 }
 
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const category = categories.find((entry) => entry.slug === slug);
+  if (!category) {
+    return {
+      title: "Catégorie introuvable | Maison Miroir",
+      robots: { index: false, follow: false },
+    };
+  }
+  const title = "Tote bags femme | For Modest Girls - Maison Miroir";
+  const description =
+    "Explorez For Modest Girls, la collection de tote bags femme en coton de Maison Miroir, imaginée autour de la modestie et de l'identité.";
+  return {
+    title,
+    description,
+    alternates: { canonical: `/category/${slug}` },
+    openGraph: { title, description },
+  };
+}
+
 export default async function CategoryPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const query = await params;
+  if (query.slug === "sacs") permanentRedirect("/catalogue");
   const cat = categories.find((c) => c.slug === query.slug);
   if (!cat) notFound();
 

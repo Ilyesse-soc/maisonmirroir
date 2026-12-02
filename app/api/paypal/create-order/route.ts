@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   createPayPalCheckoutOrder,
   checkoutOrderSchema,
+  validateCheckoutAttachments,
 } from "@/lib/commerceSecurity";
 import {
   CheckoutConfigurationError,
@@ -37,7 +38,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "PAYMENTS_DISABLED" }, { status: 403 });
 
   try {
-    const { order } = await readJson(request, checkoutSchema, 30000);
+    const { order } = await readJson(request, checkoutSchema, 5900000);
+    if (!(await validateCheckoutAttachments(order.attachments || [])))
+      return NextResponse.json({ error: "ATTACHMENT_INVALID" }, { status: 400 });
     const prepared = await prepareCheckoutOrder({
       ...order,
       shippingMethodId: order.shippingMethodId || "",

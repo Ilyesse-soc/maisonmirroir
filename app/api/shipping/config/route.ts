@@ -54,6 +54,7 @@ export async function GET() {
       typeof tier.customerPriceCents === "number" &&
       tier.customerPriceCents > 0;
     const manualPublicTier = (tier: (typeof settings.shippingTiers)[number]) =>
+      tier.confirmed &&
       Number.isInteger(tier.weightGrams) &&
       Boolean(tier.weightGrams) &&
       tier.weightGrams! > 0 &&

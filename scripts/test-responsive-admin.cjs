@@ -5,7 +5,7 @@ const { chromium } = require("../.qa/node_modules/playwright");
 
 async function main() {
   const styles = [
-    fs.readFileSync(path.resolve("app/admin/admin.css"), "utf8"),
+    fs.readFileSync(path.resolve("app/77774555474447777554555/dashboard/admin.css"), "utf8"),
     fs.readFileSync(path.resolve("app/newsletter/newsletter.css"), "utf8"),
   ].join("\n");
   const browser = await chromium.launch({

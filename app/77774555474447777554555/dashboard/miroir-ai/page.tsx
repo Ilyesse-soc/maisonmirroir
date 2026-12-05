@@ -172,7 +172,7 @@ export default function MiroirAiPage() {
                 {message.text}
                 {message.draftId && (
                   <p>
-                    <a className="admin-button" href={`/admin/newsletter?draft=${encodeURIComponent(message.draftId)}`}>
+                    <a className="admin-button" href={`/77774555474447777554555/dashboard/newsletter?draft=${encodeURIComponent(message.draftId)}`}>
                       Relire et modifier le brouillon
                     </a>
                   </p>

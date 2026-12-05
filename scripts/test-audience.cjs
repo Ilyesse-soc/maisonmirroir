@@ -133,7 +133,7 @@ async function main() {
   );
   assert.equal(audience.normalizeAudiencePath("/product/modest-era"), "/product/modest-era");
   assert.equal(audience.normalizeAudiencePath("/api/health"), null);
-  assert.equal(audience.normalizeAudiencePath("/admin/orders"), null);
+  assert.equal(audience.normalizeAudiencePath("/77774555474447777554555/dashboard/orders"), null);
   assert.equal(audience.audienceFunnelStage("/panier"), "cart");
   assert.equal(audience.audienceFunnelStage("/checkout"), "checkout");
   assert.equal(audience.isAudienceBot("Googlebot/2.1"), true);

@@ -241,7 +241,7 @@ async function main() {
     );
   }
   assert.match(
-    fs.readFileSync("app/admin/layout.tsx", "utf8"),
+    fs.readFileSync("app/77774555474447777554555/dashboard/layout.tsx", "utf8"),
     /await requireAdminPage\(\)/,
   );
   assert.equal(

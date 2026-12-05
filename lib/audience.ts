@@ -85,7 +85,7 @@ export function normalizeAudiencePath(value: string) {
     path.includes("..") ||
     path.startsWith("/api/") ||
     path === "/api" ||
-    path.startsWith("/admin") ||
+    path.startsWith("/77774555474447777554555/dashboard") ||
     path.startsWith("/_next") ||
     path.startsWith("/77774555474447777554555")
   )

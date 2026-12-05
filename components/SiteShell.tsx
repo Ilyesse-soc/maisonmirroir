@@ -18,7 +18,7 @@ export default function SiteShell({
   const pathname = usePathname();
   const isPrivateRoute =
     pathname.startsWith("/77774555474447777554555") ||
-    pathname.startsWith("/admin");
+    pathname.startsWith("/77774555474447777554555/dashboard");
   if (isPrivateRoute)
     return <>{children}</>;
 

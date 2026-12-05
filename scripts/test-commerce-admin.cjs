@@ -211,33 +211,35 @@ async function main() {
   assert.equal((await query("SELECT count(*)::int AS n FROM mm_stock_movements WHERE idempotency_key=$1", [movementKey])).rows[0].n, 1);
 
   const patchPrice = (changes) => inventory.PATCH(req("https://admin.test/api/admin/inventory", "PATCH", {
-    reason: "Tarif de test", idempotencyKey: randomUUID(), ...changes,
+    idempotencyKey: randomUUID(), ...changes,
   }));
-  const sale = { productId: "modest-era", priceCents: 2000, referencePriceCents: 2990, referencePriceActive: true, allowPromotionStacking: false };
+  const sale = { productId: "modest-era", priceCents: 2490, referencePriceCents: 2900, referencePriceActive: true, allowPromotionStacking: false };
   assert.equal((await patchPrice({ productId: "modest-era", priceCents: 2000, expected: { priceCents: 1234 } })).status, 409);
   assert.equal((await patchPrice(sale)).status, 400);
-  assert.equal((await patchPrice({ ...sale, referenceEvidence: "Factures et tarifs du mois", referenceEvidenceConfirmed: true, referencePriceCents: 3190 })).status, 400);
-  assert.equal((await patchPrice({ ...sale, referenceEvidence: "Factures et tarifs du mois", referenceEvidenceConfirmed: true, referencePriceCents: 2000 })).status, 400);
+  assert.equal((await patchPrice({ ...sale, referenceEvidenceConfirmed: true, referencePriceCents: 3190 })).status, 400);
+  assert.equal((await patchPrice({ ...sale, referenceEvidenceConfirmed: true, referencePriceCents: 2000 })).status, 400);
   assert.equal((await patchPrice({ ...sale, priceCents: -1 })).status, 400);
   authorized = false;
   assert.equal((await patchPrice(sale)).status, 401);
   authorized = true;
-  assert.equal((await patchPrice({ ...sale, referenceEvidence: "Factures et tarifs du mois", referenceEvidenceConfirmed: true })).status, 200);
+  assert.equal((await patchPrice({ ...sale, referenceEvidenceConfirmed: true })).status, 200);
   let reloaded = (await (await inventory.GET()).json()).products;
-  assert.equal(reloaded.find((p) => p.product_id === "modest-era").price_cents, 2000);
+  assert.equal(reloaded.find((p) => p.product_id === "modest-era").price_cents, 2490);
   assert.equal(reloaded.find((p) => p.product_id === "modest-era").reference_price_active, true);
+  assert.equal(reloaded.find((p) => p.product_id === "modest-era").price_history_complete, false);
   assert.equal(reloaded.find((p) => p.product_id === "paradise-way").price_cents, 2990);
   assert.equal((await patchPrice({ productId: "paradise-way", priceCents: 2500 })).status, 200);
   reloaded = (await (await inventory.GET()).json()).products;
-  assert.equal(reloaded.find((p) => p.product_id === "modest-era").price_cents, 2000);
+  assert.equal(reloaded.find((p) => p.product_id === "modest-era").price_cents, 2490);
   assert.equal(reloaded.find((p) => p.product_id === "paradise-way").price_cents, 2500);
-  const recorded = await query("SELECT price_cents,reference_evidence,admin_user_id FROM mm_commerce_price_history WHERE product_id='modest-era' ORDER BY id DESC LIMIT 1");
-  assert.deepEqual(recorded.rows[0], { price_cents: 2000, reference_evidence: "Factures et tarifs du mois", admin_user_id: "commerce-admin-test" });
+  const recorded = await query("SELECT price_cents,reference_evidence,reason,admin_user_id FROM mm_commerce_price_history WHERE product_id='modest-era' ORDER BY id DESC LIMIT 1");
+  assert.deepEqual(recorded.rows[0], { price_cents: 2490, reference_evidence: "Prix de référence des 30 derniers jours confirmé par l'administrateur", reason: "Modification depuis l'inventaire", admin_user_id: "commerce-admin-test" });
   assert.equal((await patchPrice({ productId: "modest-era", priceCents: 3190, referencePriceActive: false, referencePriceCents: null, allowPromotionStacking: true })).status, 200);
   assert.equal((await patchPrice({ productId: "paradise-way", priceCents: 2990 })).status, 200);
   reloaded = (await (await inventory.GET()).json()).products;
   assert.equal(reloaded.find((p) => p.product_id === "modest-era").reference_price_active, false);
   await query("UPDATE mm_commerce_price_history SET recorded_at=now()-interval '31 days' WHERE product_id='paradise-way' AND reason='Prix constaté à la migration'");
+  assert.equal((await (await inventory.GET()).json()).products.find((p) => p.product_id === "paradise-way").price_history_complete, true);
   const knownHistorySale = { productId: "paradise-way", priceCents: 2400, referencePriceCents: 2990, referencePriceActive: true };
   assert.equal((await patchPrice(knownHistorySale)).status, 400);
   assert.equal((await patchPrice({ ...knownHistorySale, referencePriceCents: 2500 })).status, 200);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCart } from "@/components/CartProvider";
+import ProductPrice from "@/components/ProductPrice";
 
 export default function PublicCatalogMeta({
   productId,
@@ -13,7 +14,7 @@ export default function PublicCatalogMeta({
   fallbackAvailable?: boolean;
   className?: string;
 }) {
-  const { getProductPrice, isProductAvailable, catalogLoaded } = useCart();
+  const { getProductPrice, getProductReferencePrice, isProductAvailable, catalogLoaded, hasCatalogProduct } = useCart();
   const price = getProductPrice(productId, fallbackPrice);
   const available = isProductAvailable(productId, fallbackAvailable);
   return (
@@ -28,7 +29,7 @@ export default function PublicCatalogMeta({
           color: "#b08d57",
         }}
       >
-        {price.toFixed(2).replace(".", ",")} €
+        {hasCatalogProduct(productId) ? <ProductPrice price={price} originalPrice={getProductReferencePrice(productId)} /> : catalogLoaded ? "Tarif indisponible" : "Chargement du tarif…"}
       </span>
       <span className="storefront-status">
         {!catalogLoaded ? "Vérification de la disponibilité…" : available ? "Disponible" : "Temporairement indisponible"}

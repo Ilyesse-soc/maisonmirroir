@@ -11,6 +11,7 @@ import { useCartPromotion } from "@/components/useCartPromotion";
 import PayPalButton from "@/components/PayPalButton";
 import ProductImageGallery from "@/components/ProductImageGallery";
 import { useCart } from "@/components/CartProvider";
+import ProductPrice from "@/components/ProductPrice";
 import {
   MONDIAL_RELAY_POINT_RELAIS_ID,
   SHIPPING_METHODS,
@@ -79,6 +80,8 @@ function ProductDetails({ productId }: { productId: string }) {
     getShippingPriceQuote,
     availableShippingMethodIds,
     getProductPrice,
+    getProductReferencePrice,
+    hasCatalogProduct,
     isProductAvailable,
     checkoutEnabled,
     shippingConfigurationError,
@@ -159,7 +162,7 @@ function ProductDetails({ productId }: { productId: string }) {
     product.availableForSale === true,
   );
   const productStructuredData =
-    inventoryManaged && catalogLoaded
+    inventoryManaged && catalogLoaded && hasCatalogProduct(product.id)
       ? JSON.stringify({
           "@context": "https://schema.org",
           "@type": "Product",
@@ -649,7 +652,7 @@ function ProductDetails({ productId }: { productId: string }) {
               <>
                 <p className="storefront-lede">{product.description}</p>
                 <p className="storefront-product-price">
-                  {formatProductAmount(unitPrice)} €
+                  {hasCatalogProduct(product.id) ? <ProductPrice price={unitPrice} originalPrice={getProductReferencePrice(product.id)} /> : catalogLoaded ? "Tarif indisponible" : "Chargement du tarif…"}
                 </p>
                 <ul
                   className="product-feature-list"

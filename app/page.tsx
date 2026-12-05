@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import HomeVideoCarousel from "@/components/HomeVideoCarousel";
 import ProductImageGallery from "@/components/ProductImageGallery";
 import { launchCollectionProducts } from "@/lib/products";
+import PublicCatalogMeta from "@/components/PublicCatalogMeta";
 
 export const metadata: Metadata = {
   title: "Maison Miroir | Tote Bags & Modest Fashion",
@@ -55,6 +56,7 @@ export default function HomePage() {
                       <p className="home-product-description">
                         {product.description}
                       </p>
+                      <PublicCatalogMeta productId={product.id} fallbackPrice={product.price} fallbackAvailable={product.availableForSale} />
                     </div>
                     <Link
                       className="home-text-link"

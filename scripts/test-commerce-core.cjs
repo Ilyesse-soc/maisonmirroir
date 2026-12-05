@@ -33,6 +33,7 @@ function createLoader(overrides = {}) {
         compilerOptions: {
           module: ts.ModuleKind.CommonJS,
           target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.ReactJSX,
         },
       }).outputText,
       resolved,
@@ -434,7 +435,7 @@ async function main() {
   const publicCatalog = await inventory.getPublicCommerceCatalog();
   assert.deepEqual(
     publicCatalog.find((item) => item.id === "modest-era"),
-    { id: "modest-era", price: 29.9, available: true },
+    { id: "modest-era", price: 29.9, originalPrice: null, promotionEligible: true, available: true },
   );
   assert.equal(
     (await query(
@@ -499,6 +500,48 @@ async function main() {
   };
   try {
     const security = loadInventory("lib/commerceSecurity.ts");
+    const pricing = loadInventory("lib/pricing.ts");
+    assert.equal(pricing.reductionPercent(2000, 2990), 33);
+    assert.equal(pricing.parseEuroCents("29,90"), 2990);
+    assert.equal(pricing.parseEuroCents("-1"), null);
+    assert.equal(pricing.parseEuroCents("1.001"), null);
+    const ProductPrice = loadInventory("components/ProductPrice.tsx").default;
+    const React = require("react");
+    const { renderToStaticMarkup } = require("react-dom/server");
+    const saleMarkup = renderToStaticMarkup(React.createElement(ProductPrice, { price: 20, originalPrice: 29.9 }));
+    assert.match(saleMarkup, /20,00 €/);
+    assert.match(saleMarkup, /<del[^>]*>29,90 €<\/del>/);
+    assert.match(saleMarkup, /-33 %/);
+    const normalMarkup = renderToStaticMarkup(React.createElement(ProductPrice, { price: 20 }));
+    assert.doesNotMatch(normalMarkup, /<del|product-pricing-badge/);
+    await query("UPDATE mm_commerce_products SET price_cents=2000,reference_price_cents=2990,reference_price_active=true,allow_promotion_stacking=false WHERE product_id='modest-era'");
+    await query("UPDATE mm_commerce_products SET price_cents=2500,reference_price_cents=2990,reference_price_active=true,allow_promotion_stacking=true WHERE product_id='paradise-way'");
+    const saleCatalog = await inventory.getPublicCommerceCatalog();
+    assert.deepEqual(saleCatalog.find((item) => item.id === "modest-era"), { id: "modest-era", price: 20, originalPrice: 29.9, promotionEligible: false, available: true });
+    const mixed = [...submitted("modest-era", 1, 0.01), ...submitted("paradise-way", 1, 0.01)];
+    const mixedQuote = await inventory.validatePromotion("FIRSTPRINCESS1", mixed);
+    assert.equal(mixedQuote.subtotalCents, 4500);
+    assert.equal(mixedQuote.discountCents, 250);
+    await assert.rejects(inventory.validatePromotion("FIRSTPRINCESS1", submitted("modest-era", 1)), /FIRSTPRINCESS1_INVALID/);
+    const mixedReservation = await inventory.reserveCommerceCheckout({
+      order: { ...orderPayload(mixed), promotionCode: "FIRSTPRINCESS1" }, shippingCents: 425, orderSnapshot,
+    });
+    assert.equal(mixedReservation.totalCents, 4675);
+    await security.createPayPalCheckoutOrder({
+      reservationId: mixedReservation.reservationId,
+      totalCents: mixedReservation.totalCents, subtotalCents: mixedReservation.subtotalCents,
+      discountCents: mixedReservation.discountCents, shippingCents: mixedReservation.shippingCents,
+      items: mixedReservation.items.map((item) => ({ name: item.name, quantity: item.quantity, unitPriceCents: item.unitPriceCents })),
+      customer: mixedReservation.snapshot.order.customer,
+    });
+    const mixedPayPal = JSON.parse(paypalCalls.findLast((call) => call.url.endsWith("/v2/checkout/orders")).init.body).purchase_units[0];
+    assert.equal(mixedPayPal.amount.value, "46.75");
+    assert.equal(mixedPayPal.amount.breakdown.item_total.value, "45.00");
+    assert.equal(mixedPayPal.amount.breakdown.discount.value, "2.50");
+    await inventory.releaseCommerceReservation(mixedReservation.reservationId);
+    await query("UPDATE mm_commerce_products SET price_cents=2990,reference_price_active=false,reference_price_cents=NULL,allow_promotion_stacking=false");
+    assert.equal((await inventory.validatePromotion("FIRSTPRINCESS1", submitted("modest-era", 1))).discountCents, 299);
+    await query("UPDATE mm_commerce_products SET allow_promotion_stacking=true");
     const authoritativeOrder = await inventory.reserveCommerceCheckout({
       order: {
         ...orderPayload(submitted("modest-era", 1, 0.01)),
@@ -523,7 +566,7 @@ async function main() {
       })),
       customer: authoritativeOrder.snapshot.order.customer,
     });
-    const payPalOrderCall = paypalCalls.find((call) =>
+    const payPalOrderCall = paypalCalls.findLast((call) =>
       call.url.endsWith("/v2/checkout/orders"),
     );
     const payPalBody = JSON.parse(payPalOrderCall.init.body);

@@ -4,13 +4,14 @@ import Link from "next/link";
 import ProductImageGallery from "@/components/ProductImageGallery";
 import { useCart } from "@/components/CartProvider";
 import type { Product } from "@/lib/products";
+import ProductPrice from "@/components/ProductPrice";
 
 export default function CollectionProductGrid({
   products,
 }: {
   products: Product[];
 }) {
-  const { getProductPrice, isProductAvailable, catalogLoaded } = useCart();
+  const { getProductPrice, getProductReferencePrice, isProductAvailable, catalogLoaded, hasCatalogProduct } = useCart();
   return (
     <div className="storefront-products">
       {products.map((product) => (
@@ -37,10 +38,7 @@ export default function CollectionProductGrid({
               </span>
             </div>
             <span className="storefront-product-price">
-              {getProductPrice(product.id, product.price)
-                .toFixed(2)
-                .replace(".", ",")}{" "}
-              €
+              {hasCatalogProduct(product.id) ? <ProductPrice price={getProductPrice(product.id, product.price)} originalPrice={getProductReferencePrice(product.id)} /> : catalogLoaded ? "Tarif indisponible" : "Chargement du tarif…"}
             </span>
           </Link>
         </article>

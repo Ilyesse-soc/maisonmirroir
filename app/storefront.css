@@ -3269,3 +3269,18 @@
     transition: none;
   }
 }
+.product-pricing {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.product-pricing-sale { color: #b32932; }
+.product-pricing-reference { color: #777; font-size: 0.8em; }
+.product-pricing-badge {
+  color: #b32932;
+  border: 1px solid currentColor;
+  padding: 0.15rem 0.4rem;
+  font-size: 0.65em;
+}

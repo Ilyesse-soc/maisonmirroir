@@ -8,6 +8,7 @@ type Film = {
   subtitle: string;
   src: string;
   poster: string;
+  mimeType?: string;
   videoLabel?: string;
   indicatorLabel?: string;
 };
@@ -32,6 +33,15 @@ const films: Film[] = [
     poster: "/collection/modest-era-film-poster.webp",
     videoLabel: "Film complémentaire du tote bag Modest Era",
     indicatorLabel: "Afficher le deuxième film de Modest Era",
+  },
+  {
+    title: "Modest Era",
+    subtitle: "Modesty is the mood",
+    src: "/collection/IMG_8323.mp4",
+    mimeType: "video/mp4",
+    poster: "/collection/modest-era-film-8323-poster.webp",
+    videoLabel: "Modest Era porté avec des tulipes",
+    indicatorLabel: "Afficher le film de Modest Era avec les tulipes",
   },
 ];
 
@@ -145,7 +155,7 @@ export default function HomeVideoCarousel() {
                   setPaused(false);
                 }}
               >
-                <source src={film.src} />
+                <source src={film.src} type={film.mimeType} />
                 Votre navigateur ne prend pas en charge la lecture vidéo.
               </video>
             </div>

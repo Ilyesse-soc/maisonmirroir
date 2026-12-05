@@ -123,7 +123,7 @@ function ProductDetails({ productId }: { productId: string }) {
 
   const {
     promotionInput, setPromotionInput, applyPromotion, promotionBusy,
-    promotionMessage, currentPromotionCode, currentPromotionDiscount,
+    promotionMessage, currentPromotionCode, currentPromotionDiscount, promotionCheckoutBlocked,
   } = useCartPromotion([{ productId: product?.id || "", quantity: Math.max(1, Math.trunc(Number(quantity) || 1)), unitPrice: product ? getProductPrice(product.id, product.price) : 0 }]);
 
   if (!product)
@@ -1504,6 +1504,7 @@ function ProductDetails({ productId }: { productId: string }) {
                     <input id="product-promotion" className="mm-input" value={promotionInput}
                       onChange={event => setPromotionInput(event.target.value)} />
                     <button type="button" onClick={applyPromotion} disabled={promotionBusy || !promotionInput.trim()}>Appliquer</button>
+                    {promotionInput && <button type="button" onClick={() => setPromotionInput("")}>Retirer le code</button>}
                   </div>
                   {promotionMessage && <p role="status">{promotionMessage}</p>}
                   {currentPromotionDiscount > 0 && <p>R&#233;duction {currentPromotionCode} : -{formatProductAmount(currentPromotionDiscount / 100)} &#8364;</p>}
@@ -2034,6 +2035,7 @@ function ProductDetails({ productId }: { productId: string }) {
                   </p>
 
                   <PayPalButton
+                    promotionPending={promotionCheckoutBlocked}
                     amount={total}
                     order={{
                       product: {

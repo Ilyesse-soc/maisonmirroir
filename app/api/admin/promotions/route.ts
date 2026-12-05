@@ -11,12 +11,12 @@ const noStore = { "Cache-Control": "no-store" };
 const promoSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,40}$/),
   discountType: z.enum(["percent", "fixed"]),
-  discountValue: z.number().int().positive(),
+  discountValue: z.number().int().positive().max(2147483647),
   maxRedemptions: z.number().int().positive().nullable(),
   startsAt: z.string().datetime({ offset: true }).nullable(),
   endsAt: z.string().datetime({ offset: true }).nullable(),
   productIds: z.array(z.string().regex(/^[a-z0-9-]{1,80}$/)).max(50),
-  minimumOrderCents: z.number().int().min(0),
+  minimumOrderCents: z.number().int().min(0).max(2147483647),
   active: z.boolean(),
 }).strict().refine((value) =>
   (value.discountType !== "percent" || value.discountValue <= 100) &&
@@ -94,7 +94,7 @@ async function savePromotion(request: NextRequest, update: boolean) {
           `UPDATE mm_promotions SET discount_type=$2,discount_value=$3,max_redemptions=$4,
             starts_at=$5,ends_at=$6,product_ids=$7,minimum_order_cents=$8,
             active=$9,updated_by=$10,updated_at=now()
-           WHERE code=$1 AND ($4 IS NULL OR $4>=redeemed_count+reserved_count)
+           WHERE code=$1 AND ($4::integer IS NULL OR $4::integer>=redeemed_count+reserved_count)
            RETURNING *`,
           values,
         )

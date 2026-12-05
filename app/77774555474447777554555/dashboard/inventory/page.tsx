@@ -12,6 +12,7 @@ type Product = {
   reference_price_cents: number | null;
   reference_price_active: boolean;
   allow_promotion_stacking: boolean;
+  price_history_complete: boolean;
   initial_quantity: number;
   quantity_on_hand: number;
   reserved_quantity: number;
@@ -26,9 +27,7 @@ type Draft = {
   referencePrice: string;
   referenceActive: boolean;
   allowStacking: boolean;
-  referenceEvidence: string;
   evidenceConfirmed: boolean;
-  reason: string;
 };
 
 function draftFor(product: Product): Draft {
@@ -38,9 +37,7 @@ function draftFor(product: Product): Draft {
     referencePrice: product.reference_price_cents === null ? "" : (product.reference_price_cents / 100).toFixed(2),
     referenceActive: product.reference_price_active,
     allowStacking: product.allow_promotion_stacking,
-    referenceEvidence: "",
     evidenceConfirmed: false,
-    reason: "",
   };
 }
 
@@ -124,8 +121,7 @@ export default function InventoryPage() {
               referencePriceActive: product.reference_price_active, allowPromotionStacking: product.allow_promotion_stacking,
             } : {}),
           },
-          ...(draft.referenceEvidence.trim() ? { referenceEvidence: draft.referenceEvidence.trim() } : {}),
-          referenceEvidenceConfirmed: draft.evidenceConfirmed, reason: draft.reason,
+          referenceEvidenceConfirmed: draft.evidenceConfirmed,
           idempotencyKey: crypto.randomUUID(),
         }),
       });
@@ -149,6 +145,9 @@ export default function InventoryPage() {
       const price = parseEuroCents(draft.price);
       const reference = parseEuroCents(draft.referencePrice);
       const previewReference = draft.referenceActive && price !== null && reference !== null && reference > price ? reference : null;
+      const needsConfirmation = draft.referenceActive && !product.price_history_complete && (
+        !product.reference_price_active || price !== product.price_cents || reference !== product.reference_price_cents
+      );
       const setDraft = (changes: Partial<Draft>) => setDrafts((value) => ({
         ...value, [product.product_id]: { ...value[product.product_id], ...changes },
       }));
@@ -157,19 +156,14 @@ export default function InventoryPage() {
         <p>Initial : {product.initial_quantity} · Réservé : {product.reserved_quantity} · Vendu : {product.sold_quantity}</p>
         <p><strong>Disponible : {product.available_quantity}</strong></p>
         <label>Quantité totale<input type="number" min={product.reserved_quantity} step="1" value={draft.quantity} onChange={(event) => setDrafts((value) => ({ ...value, [product.product_id]: { ...value[product.product_id], quantity: event.target.value } }))} /></label>
-        <label>Prix de vente TTC en euros<input inputMode="decimal" value={draft.price} onChange={(event) => setDraft({ price: event.target.value })} /></label>
-        <label>Prix barré TTC en euros (facultatif)<input inputMode="decimal" value={draft.referencePrice} onChange={(event) => setDraft({ referencePrice: event.target.value })} /></label>
-        <label><input type="checkbox" checked={draft.referenceActive} onChange={(event) => setDraft({ referenceActive: event.target.checked })} /> Afficher le prix barré</label>
+        <label>Prix de vente TTC en euros<input inputMode="decimal" value={draft.price} onChange={(event) => setDraft({ price: event.target.value, evidenceConfirmed: false })} /></label>
+        <label>Prix barré TTC en euros (facultatif)<input inputMode="decimal" value={draft.referencePrice} onChange={(event) => setDraft({ referencePrice: event.target.value, evidenceConfirmed: false })} /></label>
+        <label><input type="checkbox" checked={draft.referenceActive} onChange={(event) => setDraft({ referenceActive: event.target.checked, evidenceConfirmed: false })} /> Afficher le prix barré</label>
         <label><input type="checkbox" checked={draft.allowStacking} onChange={(event) => setDraft({ allowStacking: event.target.checked })} /> Autoriser le cumul avec les codes promotionnels</label>
-        {draft.referenceActive && <>
-          <p className="admin-muted">Le prix barré doit correspondre au prix le plus bas pratiqué pendant les 30 jours précédant la réduction. Si l&apos;historique du site est insuffisant, indiquez les justificatifs conservés et confirmez leur vérification.</p>
-          <label>Justificatifs du prix de référence<textarea maxLength={1000} value={draft.referenceEvidence} onChange={(event) => setDraft({ referenceEvidence: event.target.value })} /></label>
-          <label><input type="checkbox" checked={draft.evidenceConfirmed} onChange={(event) => setDraft({ evidenceConfirmed: event.target.checked })} /> Je confirme avoir vérifié les justificatifs des 30 derniers jours</label>
-        </>}
+        {needsConfirmation && <label><input type="checkbox" checked={draft.evidenceConfirmed} onChange={(event) => setDraft({ evidenceConfirmed: event.target.checked })} /> Je confirme, justificatifs à l&apos;appui, que ce prix barré est le prix le plus bas pratiqué pendant les 30 derniers jours.</label>}
         <p>Réduction : {previewReference !== null && price !== null ? `${reductionPercent(price, previewReference)} %` : "-"}</p>
         <p>Aperçu client : {price !== null ? <ProductPrice price={price / 100} originalPrice={previewReference === null ? null : previewReference / 100} /> : "Prix invalide"}</p>
-        <label>Motif obligatoire<input maxLength={500} value={draft.reason} onChange={(event) => setDrafts((value) => ({ ...value, [product.product_id]: { ...value[product.product_id], reason: event.target.value } }))} /></label>
-        <button type="button" disabled={pending === product.product_id || draft.reason.trim().length < 3} onClick={() => void save(product)}>{pending === product.product_id ? "Enregistrement…" : "Enregistrer et publier"}</button>
+        <button type="button" disabled={pending === product.product_id} onClick={() => void save(product)}>{pending === product.product_id ? "Enregistrement…" : "Enregistrer et publier"}</button>
       </section>;
     })}</div>
   </main>;

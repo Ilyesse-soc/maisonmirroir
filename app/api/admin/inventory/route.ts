@@ -23,7 +23,7 @@ const updateSchema = z.object({
     referencePriceActive: z.boolean().optional(),
     allowPromotionStacking: z.boolean().optional(),
   }).strict().optional(),
-  reason: z.string().trim().min(3).max(500),
+  reason: z.string().trim().min(3).max(500).optional(),
   idempotencyKey: z.string().uuid(),
 }).strict().refine((value) => value.quantity !== undefined || value.priceCents !== undefined ||
   value.referencePriceCents !== undefined || value.referencePriceActive !== undefined ||
@@ -39,7 +39,10 @@ export async function GET() {
       `SELECT product_id,name,color,price_cents,reference_price_cents,reference_price_active,
         allow_promotion_stacking,initial_quantity,quantity_on_hand,
         reserved_quantity,sold_quantity,active,updated_at,
-        quantity_on_hand-reserved_quantity AS available_quantity
+        quantity_on_hand-reserved_quantity AS available_quantity,
+        EXISTS (SELECT 1 FROM mm_commerce_price_history h
+          WHERE h.product_id = mm_commerce_products.product_id
+            AND h.recorded_at <= now() - interval '30 days') AS price_history_complete
        FROM mm_commerce_products ORDER BY product_id`,
     );
     return NextResponse.json({ products: result.rows }, { headers: noStore });
@@ -60,6 +63,7 @@ export async function PATCH(request: NextRequest) {
     const body = await readJson(request, updateSchema, 8192);
     const session = await adminSession();
     if (!session) return NextResponse.json({ error: "Authentification requise" }, { status: 401, headers: noStore });
+    const reason = body.reason ?? "Modification depuis l'inventaire";
     const result = await transaction(async (db) => {
       const replay = await db.query(
         "SELECT product_id,quantity_after FROM mm_stock_movements WHERE idempotency_key=$1",
@@ -120,9 +124,9 @@ export async function PATCH(request: NextRequest) {
         if (referencePriceCents > minimum || (complete && referencePriceCents !== minimum))
           throw new Error("REFERENCE_NOT_LOWEST");
         if (!complete) {
-          if (!body.referenceEvidenceConfirmed || !body.referenceEvidence)
+          if (!body.referenceEvidenceConfirmed)
             throw new Error("REFERENCE_EVIDENCE_REQUIRED");
-          evidence = body.referenceEvidence;
+          evidence = body.referenceEvidence ?? "Prix de référence des 30 derniers jours confirmé par l'administrateur";
         }
       }
       const changed = quantity !== Number(current.quantity_on_hand) || priceChanged;
@@ -139,14 +143,14 @@ export async function PATCH(request: NextRequest) {
           reason,reference_evidence,admin_user_id)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
         [body.productId, priceCents, referencePriceCents, referencePriceActive,
-          allowPromotionStacking, body.reason, evidence, session.user.id],
+          allowPromotionStacking, reason, evidence, session.user.id],
       );
       await db.query(
         `INSERT INTO mm_stock_movements
           (idempotency_key,product_id,movement_type,quantity_delta,quantity_before,quantity_after,reason,admin_user_id)
          VALUES($1,$2,'correction',$3,$4,$5,$6,$7)`,
         [body.idempotencyKey, body.productId, quantity - Number(current.quantity_on_hand),
-          Number(current.quantity_on_hand), quantity, body.reason, session.user.id],
+          Number(current.quantity_on_hand), quantity, reason, session.user.id],
       );
       return { product: updated.rows[0], replayed: false };
     });
@@ -161,7 +165,7 @@ export async function PATCH(request: NextRequest) {
     if (code === "INVENTORY_CONFLICT") return NextResponse.json({ error: "Ce produit a été modifié entre-temps. Rechargez la page avant de réessayer." }, { status: 409, headers: noStore });
     if (code === "INVALID_REFERENCE_PRICE") return NextResponse.json({ error: "Le prix barré doit être supérieur au prix de vente." }, { status: 400, headers: noStore });
     if (code === "REFERENCE_NOT_LOWEST") return NextResponse.json({ error: "Le prix de référence ne correspond pas au prix le plus bas connu des 30 derniers jours." }, { status: 400, headers: noStore });
-    if (code === "REFERENCE_EVIDENCE_REQUIRED") return NextResponse.json({ error: "Historique insuffisant : documentez et confirmez le prix le plus bas pratiqué pendant les 30 derniers jours." }, { status: 400, headers: noStore });
+    if (code === "REFERENCE_EVIDENCE_REQUIRED") return NextResponse.json({ error: "Cochez la confirmation du prix le plus bas des 30 derniers jours pour publier." }, { status: 400, headers: noStore });
     return NextResponse.json({ error: "Modification d’inventaire impossible." }, { status: 503, headers: noStore });
   }
 }

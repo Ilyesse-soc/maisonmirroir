@@ -67,7 +67,7 @@ async function main() {
         campaigns = campaigns.map((c) => ({ ...c, status: "scheduled" }));
       return route.fulfill({ json: { id: campaigns[0].id } });
     });
-    await page.goto("http://localhost:3000/admin/newsletter", {
+    await page.goto("http://localhost:3000/77774555474447777554555/dashboard/newsletter", {
       waitUntil: "networkidle",
     });
     await page.getByRole("button", { name: "Modifier", exact: true }).click();

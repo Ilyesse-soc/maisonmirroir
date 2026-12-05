@@ -1,6 +1,6 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import "../../newsletter/newsletter.css";
+import "../../../newsletter/newsletter.css";
 import AbandonedCartsAdmin from "@/components/AbandonedCartsAdmin";
 type Campaign = {
   id: string;

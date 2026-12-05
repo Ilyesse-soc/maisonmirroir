@@ -50,7 +50,10 @@ type CartContextValue = {
   cgvVersion: string;
   retryShippingConfiguration: () => void;
   catalogLoaded: boolean;
+  hasCatalogProduct: (id: string) => boolean;
   getProductPrice: (id: string, fallback: number) => number;
+  getProductReferencePrice: (id: string) => number | null;
+  getProductPromotionEligibility: (id: string) => boolean;
   isProductAvailable: (id: string, fallback?: boolean) => boolean;
   getShippingPriceQuote: (
     methodId: string,
@@ -105,7 +108,7 @@ export function CartProvider({
   const [isDrawerOpen, setIsDrawerOpen] = useState(false),
     [flashMessage, setFlashMessage] = useState("");
   const [publicCatalog, setPublicCatalog] = useState<
-    Record<string, { price: number; available: boolean }>
+    Record<string, { price: number; originalPrice: number | null; promotionEligible: boolean; available: boolean }>
   >({});
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const fetchPublicCatalog = async () => {
@@ -114,9 +117,9 @@ export function CartProvider({
     });
     if (!response.ok) throw new Error("CATALOG_UNAVAILABLE");
     const data = (await response.json()) as {
-      products?: Array<{ id?: string; price?: number; available?: boolean }>;
+      products?: Array<{ id?: string; price?: number; originalPrice?: number | null; promotionEligible?: boolean; available?: boolean }>;
     };
-    const catalog: Record<string, { price: number; available: boolean }> = {};
+    const catalog: Record<string, { price: number; originalPrice: number | null; promotionEligible: boolean; available: boolean }> = {};
     for (const product of data.products || []) {
       if (
         typeof product.id === "string" &&
@@ -126,6 +129,8 @@ export function CartProvider({
       )
         catalog[product.id] = {
           price: Number(product.price),
+          originalPrice: typeof product.originalPrice === "number" && product.originalPrice > Number(product.price) ? product.originalPrice : null,
+          promotionEligible: product.promotionEligible === true,
           available: product.available,
         };
     }
@@ -135,18 +140,20 @@ export function CartProvider({
   };
   useEffect(() => {
     let active = true;
-    fetch("/api/commerce/catalog", { cache: "no-store" })
+    const refresh = () => fetch("/api/commerce/catalog", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("CATALOG_UNAVAILABLE");
         const data = (await response.json()) as {
           products?: Array<{
             id?: string;
             price?: number;
+            originalPrice?: number | null;
+            promotionEligible?: boolean;
             available?: boolean;
           }>;
         };
         if (!active) return;
-        const catalog: Record<string, { price: number; available: boolean }> =
+        const catalog: Record<string, { price: number; originalPrice: number | null; promotionEligible: boolean; available: boolean }> =
           {};
         for (const product of data.products || []) {
           if (
@@ -157,6 +164,8 @@ export function CartProvider({
           )
             catalog[product.id] = {
               price: Number(product.price),
+              originalPrice: typeof product.originalPrice === "number" && product.originalPrice > Number(product.price) ? product.originalPrice : null,
+              promotionEligible: product.promotionEligible === true,
               available: product.available,
             };
         }
@@ -168,8 +177,14 @@ export function CartProvider({
       .finally(() => {
         if (active) setCatalogLoaded(true);
       });
+    void refresh();
+    const onFocus = () => { void refresh(); };
+    window.addEventListener("focus", onFocus);
+    const interval = window.setInterval(onFocus, 30000);
     return () => {
       active = false;
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(interval);
     };
   }, []);
   useEffect(() => {
@@ -322,8 +337,17 @@ export function CartProvider({
       writeCart({ ...readCart(), promotionCode: code.trim().slice(0, 80) });
     },
     catalogLoaded,
+    hasCatalogProduct(id) {
+      return Boolean(publicCatalog[id]);
+    },
     getProductPrice(id, fallback) {
       return publicCatalog[id]?.price ?? fallback;
+    },
+    getProductReferencePrice(id) {
+      return publicCatalog[id]?.originalPrice ?? null;
+    },
+    getProductPromotionEligibility(id) {
+      return publicCatalog[id]?.promotionEligible === true;
     },
     isProductAvailable(id, fallback = false) {
       if (id === "modest-era" || id === "paradise-way")

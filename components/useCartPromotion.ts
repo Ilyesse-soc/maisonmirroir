@@ -15,14 +15,14 @@ async function validate(code: string, signature: string, signal?: AbortSignal) {
 }
 
 export function useCartPromotion(quoteItems?: { productId: string; quantity: number; unitPrice: number }[]) {
-  const { items: cartItems, promotionCode, setPromotionCode } = useCart();
+  const { items: cartItems, promotionCode, setPromotionCode, getProductPromotionEligibility } = useCart();
   const items = quoteItems ?? cartItems;
   const [draft, setDraft] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [notice, setNotice] = useState("");
   const attempt = useRef(0);
   const [verified, setVerified] = useState({ key: "", discountCents: 0, valid: false });
-  const signature = JSON.stringify(items.map(item => ({ id: item.productId, quantity: item.quantity, price: item.unitPrice })));
+  const signature = JSON.stringify(items.map(item => ({ id: item.productId, quantity: item.quantity, price: item.unitPrice, eligible: getProductPromotionEligibility(item.productId) })));
   const key = promotionCode + ":" + signature;
 
   useEffect(() => {

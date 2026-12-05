@@ -64,6 +64,14 @@ API admin: app/api/admin/orders/[orderId]/route.ts
 
 ## 🛠️ Administration
 
+### Tarifs de la collection
+
+Dans Inventaire, chaque produit possède son prix TTC, son prix barré facultatif et son réglage de cumul avec les codes. Un motif est requis pour chaque enregistrement. Le prix de vente doit être compris entre 0,01 € et 100 000 € pour rester compatible avec le checkout. Les modifications et leur auteur sont conservés dans l'historique tarifaire.
+
+Avant d'activer une réduction, vérifiez que le prix de référence est le prix le plus bas pratiqué au cours des 30 jours précédents. La migration `016_reference_pricing.sql` observe les prix existants à son exécution sans inventer de prix antérieurs. Si les 30 jours ne sont pas entièrement couverts, indiquez où sont conservés les justificatifs et confirmez leur vérification. Le serveur refuse une référence supérieure à un prix plus bas déjà connu. Cette confirmation repose sur les justificatifs conservés par la commerçante et ne remplace pas leur vérification.
+
+Le cumul interdit ne concerne que les produits dont le prix barré est actif. Les autres produits éligibles du panier restent soumis aux règles habituelles du code, notamment ses restrictions et son minimum. Les montants des commandes et réservations existantes ne sont pas recalculés. Exécuter les migrations avant de déployer le code correspondant.
+
 L'espace existant est accessible après connexion à `/77774555474447777554555`, puis depuis `/admin`. Le layout protégé réunit :
 
 - `/admin` : tableau de bord PostgreSQL, inscriptions sur 30 jours, activité récente et état réel du worker/envoi.

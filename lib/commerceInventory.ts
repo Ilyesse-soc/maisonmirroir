@@ -38,7 +38,7 @@ type CheckoutInput = {
   cgvVersion: string;
 };
 
-type CanonicalItem = ProductInfo & { unitPriceCents: number };
+type CanonicalItem = ProductInfo & { unitPriceCents: number; promotionEligible: boolean };
 type CheckoutSnapshot = {
   order: CheckoutInput;
   items: ProductInfo[];
@@ -225,7 +225,8 @@ async function readCanonicalItems(
 ) {
   const ids = quantities.map((item) => item.id);
   const result = await query(
-    `SELECT product_id, name, color, price_cents, active
+    `SELECT product_id, name, color, price_cents, active,
+            reference_price_active, allow_promotion_stacking
        FROM mm_commerce_products
       WHERE product_id = ANY($1::text[])
       ORDER BY product_id${lock ? " FOR UPDATE" : ""}`,
@@ -250,6 +251,7 @@ async function readCanonicalItems(
       categoryLabel: String(row.color),
       unitPrice: priceCents / 100,
       unitPriceCents: priceCents,
+      promotionEligible: row.reference_price_active !== true || row.allow_promotion_stacking === true,
       quantity,
     } satisfies CanonicalItem;
   });
@@ -264,7 +266,7 @@ export async function getPublicCommerceCatalog() {
   return transaction(async (client) => {
     await expireReservations(client);
     const result = await client.query(
-      `SELECT product_id, price_cents,
+      `SELECT product_id, price_cents, reference_price_cents, reference_price_active, allow_promotion_stacking,
               (active AND quantity_on_hand > reserved_quantity) AS available
          FROM mm_commerce_products
         ORDER BY product_id`,
@@ -272,6 +274,8 @@ export async function getPublicCommerceCatalog() {
     return result.rows.map((row) => ({
       id: row.product_id as string,
       price: Number(row.price_cents) / 100,
+      originalPrice: row.reference_price_active === true ? Number(row.reference_price_cents) / 100 : null,
+      promotionEligible: row.reference_price_active !== true || row.allow_promotion_stacking === true,
       available: row.available === true,
     }));
   });
@@ -321,11 +325,14 @@ async function promotionQuote(
   const allowedIds = Array.isArray(promotion.product_ids)
     ? promotion.product_ids
     : [];
-  const eligibleSubtotal = items
+  const restrictedSubtotal = items
     .filter((item) => !allowedIds.length || allowedIds.includes(item.id))
     .reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
-  if (eligibleSubtotal < Number(promotion.minimum_order_cents))
+  if (restrictedSubtotal < Number(promotion.minimum_order_cents))
     throw new CommerceError("FIRSTPRINCESS1_INVALID", 400);
+  const eligibleSubtotal = items
+    .filter((item) => item.promotionEligible && (!allowedIds.length || allowedIds.includes(item.id)))
+    .reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
   const discountCents =
     promotion.discount_type === "percent"
       ? Math.floor((eligibleSubtotal * Number(promotion.discount_value)) / 100)

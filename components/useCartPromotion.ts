@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/components/CartProvider";
 
 async function validate(code: string, signature: string, signal?: AbortSignal) {
@@ -20,6 +20,7 @@ export function useCartPromotion(quoteItems?: { productId: string; quantity: num
   const [draft, setDraft] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [notice, setNotice] = useState("");
+  const attempt = useRef(0);
   const [verified, setVerified] = useState({ key: "", discountCents: 0, valid: false });
   const signature = JSON.stringify(items.map(item => ({ id: item.productId, quantity: item.quantity, price: item.unitPrice })));
   const key = promotionCode + ":" + signature;
@@ -40,26 +41,30 @@ export function useCartPromotion(quoteItems?: { productId: string; quantity: num
   async function applyPromotion() {
     const input = (draft ?? promotionCode).trim();
     if (!input || applying) return;
+    const currentAttempt = ++attempt.current;
     setApplying(true);
     setNotice("");
     try {
       const data = await validate(input, signature);
+      if (currentAttempt !== attempt.current) return;
       setVerified({ key: data.code + ":" + signature, discountCents: data.discountCents, valid: true });
       setPromotionCode(data.code);
       setDraft(data.code);
       setNotice("Code promotionnel appliqué aux produits uniquement.");
     } catch (error) {
+      if (currentAttempt !== attempt.current) return;
       setPromotionCode("");
       setNotice(error instanceof Error ? error.message : "Code non vérifié.");
-    } finally { setApplying(false); }
+    } finally { if (currentAttempt === attempt.current) setApplying(false); }
   }
 
   return {
     promotionInput: draft ?? promotionCode,
-    setPromotionInput(value: string) { setDraft(value); setNotice(""); setPromotionCode(""); },
+    setPromotionInput(value: string) { attempt.current++; setApplying(false); setDraft(value); setNotice(""); setPromotionCode(""); },
     applyPromotion,
     promotionBusy: applying || Boolean(promotionCode && verified.key !== key),
     promotionMessage: notice,
+    promotionCheckoutBlocked: applying || Boolean(promotionCode && (verified.key !== key || !verified.valid)),
     currentPromotionCode: verified.key === key && verified.valid ? promotionCode : "",
     currentPromotionDiscount: verified.key === key && verified.valid ? verified.discountCents : 0,
   };

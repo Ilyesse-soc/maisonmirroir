@@ -63,7 +63,7 @@ async function main() {
     const result = await db.query(sql, params);
     return {
       ...result,
-      rowCount: result.affectedRows ?? result.rows.length,
+      rowCount: result.rows.length || result.affectedRows || 0,
     };
   };
   let transactionTail = Promise.resolve();
@@ -111,6 +111,7 @@ async function main() {
   const loadInventory = createLoader({
     "@/lib/newsletterDb": { database, transaction },
     "@/lib/email": emailMock,
+    "@/lib/adminAuth": { adminDenied: async () => null, adminSession: async () => ({ user: { id: "promo-fixture" } }) },
   });
   const inventory = loadInventory("lib/commerceInventory.ts");
   const mondialRelaySettings = loadInventory("lib/mondialRelaySettings.ts");
@@ -300,6 +301,57 @@ async function main() {
     inventory.validatePromotion("NOTAREALCODE", submitted("modest-era", 1)),
     /FIRSTPRINCESS1_INVALID/,
   );
+
+  // Create through the real admin route, then quote and reserve both products.
+  const promoAdmin = loadInventory("app/api/admin/promotions/route.ts");
+  const promoForm = loadInventory("lib/promotionForm.ts");
+  assert.equal(promoForm.euroInputCents("19,90"), 1990);
+  assert.equal(promoForm.euroInputCents("4.10"), 410);
+  assert.throws(() => promoForm.euroInputCents("1.001"));
+  assert.throws(() => promoForm.euroInputCents("1e2"));
+  const previousTz = process.env.TZ;
+  process.env.TZ = "Europe/Paris";
+  assert.equal(promoForm.promotionLocalDate("2026-12-05T10:00:00Z"), "2026-12-05T11:00");
+  assert.equal(promoForm.promotionLocalDate("2026-07-05T10:00:00Z"), "2026-07-05T12:00");
+  if (previousTz === undefined) delete process.env.TZ; else process.env.TZ = previousTz;
+  const general = { code: "GENERAL15", discountType: "percent", discountValue: 15,
+    maxRedemptions: null, startsAt: null, endsAt: null, productIds: [], minimumOrderCents: 0, active: true };
+  const savePromo = (value, method="POST") => promoAdmin[method](new NextRequest("https://admin.test/api/admin/promotions", {
+    method, headers: { origin: "https://admin.test", "content-type": "application/json" }, body: JSON.stringify(value),
+  }));
+  assert.equal((await savePromo(general)).status, 201);
+  const both = [...submitted("modest-era", 1), ...submitted("paradise-way", 1)];
+  const quoteGeneral = await inventory.validatePromotion(" general15 ", both);
+  assert.equal(quoteGeneral.subtotalCents, 5980);
+  assert.equal(quoteGeneral.discountCents, 897);
+  const heldGeneral = await inventory.reserveCommerceCheckout({
+    order: { ...orderPayload(both), promotionCode: "GENERAL15" }, shippingCents: 425, orderSnapshot,
+  });
+  assert.equal(heldGeneral.discountCents, 897);
+  assert.equal(heldGeneral.totalCents, 5508);
+  assert.equal(heldGeneral.snapshot.promotionCode, "GENERAL15");
+  await inventory.releaseCommerceReservation(heldGeneral.reservationId);
+  assert.equal((await savePromo({ ...general, code: "FIXEDALL", discountType: "fixed", discountValue: promoForm.euroInputCents("5,50") })).status, 201);
+  assert.equal((await inventory.validatePromotion("FIXEDALL", both)).discountCents, 550);
+  assert.equal((await savePromo({ ...general, discountType: "fixed", discountValue: 10000 }, "PATCH")).status, 200);
+  assert.equal((await inventory.validatePromotion("GENERAL15", both)).discountCents, 5980);
+  assert.equal((await savePromo({ ...general, minimumOrderCents: 5980 }, "PATCH")).status, 200);
+  await assert.rejects(inventory.validatePromotion("GENERAL15", submitted("modest-era", 1)), /FIRSTPRINCESS1_INVALID/);
+  assert.equal((await inventory.validatePromotion("GENERAL15", both)).discountCents, 897);
+
+  console.log("PASS: admin-created general promotions on both products, unlimited-code edits, euro cents, local dates, validity windows, minimums, restrictions, reservation totals, and released usage quotas. Isolated PostgreSQL fixtures only.");
+  for (const restrictions of [{ active:false }, { startsAt:"2099-01-01T00:00:00Z" }, { endsAt:"2020-01-01T00:00:00Z" }]) {
+    assert.equal((await savePromo({ ...general, ...restrictions }, "PATCH")).status, 200);
+    await assert.rejects(inventory.validatePromotion("GENERAL15", both), /FIRSTPRINCESS1_INVALID/);
+  }
+  assert.equal((await savePromo({ ...general, productIds:["modest-era"] }, "PATCH")).status, 200);
+  assert.equal((await inventory.validatePromotion("GENERAL15", both)).discountCents, 448);
+  assert.equal((await savePromo({ ...general, productIds:["nonexistent"] }, "PATCH")).status, 400);
+  assert.equal((await savePromo({ ...general, maxRedemptions:1 }, "PATCH")).status, 200);
+  const limited = await inventory.reserveCommerceCheckout({ order:{ ...orderPayload(both), promotionCode:"GENERAL15" }, shippingCents:425, orderSnapshot });
+  await assert.rejects(inventory.validatePromotion("GENERAL15", both), /FIRSTPRINCESS1_EXHAUSTED/);
+  await inventory.releaseCommerceReservation(limited.reservationId);
+  assert.equal((await inventory.validatePromotion("GENERAL15", both)).discountCents, 897);
 
   const promoReservations = [];
   for (let i = 0; i < 20; i++) {

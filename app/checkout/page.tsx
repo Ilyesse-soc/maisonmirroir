@@ -45,7 +45,7 @@ export default function CheckoutPage() {
   const [relaySearchBusy, setRelaySearchBusy] = useState(false);
   const {
     promotionInput, setPromotionInput, currentPromotionCode, currentPromotionDiscount,
-    promotionMessage, promotionBusy, applyPromotion,
+    promotionMessage, promotionBusy, applyPromotion, promotionCheckoutBlocked,
   } = useCartPromotion();
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [address, setAddress] = useState({
@@ -616,6 +616,7 @@ export default function CheckoutPage() {
                   {promotionMessage}
                 </p>
               )}
+              {promotionInput && <button type="button" onClick={() => setPromotionInput("")}>Retirer le code</button>}
             </div>
 
             <div
@@ -717,6 +718,7 @@ export default function CheckoutPage() {
                 shippingPrice={selectedShippingPrice}
                 checkoutEnabled={checkoutEnabled}
                 promotionCode={currentPromotionCode || undefined}
+                promotionPending={promotionCheckoutBlocked}
                 acceptTerms={termsAccepted}
                 cgvVersion={cgvVersion}
               />

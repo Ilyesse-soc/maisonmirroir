@@ -14,6 +14,7 @@
     "test:pdf-security": "node scripts/test-pdf-security.cjs",
     "test:settings": "node scripts/test-settings-persistence.cjs",
     "test:commerce": "node scripts/test-commerce-core.cjs",
+    "test:promotions-browser": "node scripts/test-promotion-flow.cjs",
     "test:commerce-admin": "node scripts/test-commerce-admin.cjs",
     "test:audience": "node scripts/test-audience.cjs",
     "test:responsive": "node scripts/test-responsive-legal.cjs",

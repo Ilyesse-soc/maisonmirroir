@@ -17,6 +17,7 @@ export default function CartCheckoutButton({
   shippingPrice,
   checkoutEnabled,
   promotionCode,
+  promotionPending = false,
   acceptTerms,
   cgvVersion,
   attachments = [],
@@ -29,6 +30,7 @@ export default function CartCheckoutButton({
   shippingPrice: number | null;
   checkoutEnabled: boolean;
   promotionCode?: string;
+  promotionPending?: boolean;
   acceptTerms: boolean;
   cgvVersion: string;
   attachments?: CartAttachment[];
@@ -92,6 +94,7 @@ export default function CartCheckoutButton({
     );
   }
 
+  if (promotionPending) return <p role="status">Vérifiez ou retirez le code promotionnel avant de payer.</p>;
   if (!checkoutEnabled) {
     return (
       <p role="status" style={{ fontSize: 13, lineHeight: 1.7 }}>
@@ -146,6 +149,7 @@ export default function CartCheckoutButton({
       >
         <PayPalButtons
           style={{ layout: "vertical" }}
+          forceReRender={[promotionCode || "", subtotal, resolvedShippingPrice, acceptTerms, cgvVersion]}
           disabled={status === "processing" || items.length === 0}
           createOrder={async () => {
             checkoutProofRef.current = "";

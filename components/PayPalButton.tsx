@@ -51,9 +51,11 @@ type OrderPayload = {
 export default function PayPalButton({
   amount = 1,
   order,
+  promotionPending = false,
 }: {
   amount?: number;
   order: OrderPayload;
+  promotionPending?: boolean;
 }) {
   const router = useRouter();
   const { isProductAvailable, cgvVersion } = useCart();
@@ -113,6 +115,7 @@ export default function PayPalButton({
     };
   }, []);
 
+  if (promotionPending) return <p role="status">Vérifiez ou retirez le code promotionnel avant de payer.</p>;
   if (!product) {
     return (
       <p role="status" style={{ fontSize: 13, lineHeight: 1.7 }}>

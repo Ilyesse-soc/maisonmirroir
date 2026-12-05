@@ -14,7 +14,7 @@ export default async function AdminEntry() {
   try {
     session = await adminSession();
   } catch {}
-  if (session) redirect("/admin");
+  if (session) redirect("/77774555474447777554555/dashboard");
   let needsSetup = false;
   try {
     const result = await database().query(

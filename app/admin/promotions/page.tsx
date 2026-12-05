@@ -134,7 +134,7 @@ export default function PromotionsPage() {
       {promotions.map((promo) => <tr key={promo.code}><td>{promo.code}<br /><small>Min. {(promo.minimum_order_cents / 100).toFixed(2)} € · {promo.product_ids?.length ? promo.product_ids.join(", ") : "Tous produits"}</small></td>
         <td>{promo.discount_type === "percent" ? `${promo.discount_value}%` : `${(promo.discount_value / 100).toFixed(2)} €`}</td><td>{promo.reserved_count}</td><td>{promo.redeemed_count}</td><td>{promo.remaining_count ?? "Illimité"}</td>
         <td>{promo.starts_at ? new Date(promo.starts_at).toLocaleString("fr-FR") : "—"} – {promo.ends_at ? new Date(promo.ends_at).toLocaleString("fr-FR") : "—"}</td><td>{promotionStatus(promo)}</td>
-        <td>{(promo.redemptions || []).map((r) => <div key={r.orderId}><a href={`/admin/orders?search=${encodeURIComponent(r.orderId)}`}>{r.orderId}</a> · {(r.discountCents / 100).toFixed(2)} €</div>)}</td>
+        <td>{(promo.redemptions || []).map((r) => <div key={r.orderId}><a href={`/77774555474447777554555/dashboard/orders?search=${encodeURIComponent(r.orderId)}`}>{r.orderId}</a> · {(r.discountCents / 100).toFixed(2)} €</div>)}</td>
         <td><button type="button" onClick={() => edit(promo)}>Modifier</button><button type="button" disabled={busy} onClick={() => void toggleActive(promo)}>{promo.active ? "Désactiver" : "Activer"}</button></td></tr>)}
       {!promotions.length && <tr><td colSpan={9}>Aucun code promotionnel enregistré.</td></tr>}
       </tbody></table></div>

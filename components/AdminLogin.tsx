@@ -27,7 +27,7 @@ export default function AdminLogin() {
             ? "Trop de tentatives. Réessayez dans quelques minutes."
             : "Connexion impossible. Vérifiez vos identifiants ou réessayez plus tard.",
         );
-      router.replace("/admin/newsletter");
+      router.replace("/77774555474447777554555/dashboard/newsletter");
       router.refresh();
     } catch (error) {
       setMessage(

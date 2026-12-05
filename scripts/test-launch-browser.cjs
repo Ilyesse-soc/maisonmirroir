@@ -757,7 +757,7 @@ async function main() {
         ).status(),
         307,
       );
-    for (const url of ["/admin", "/admin/newsletter"])
+    for (const url of ["/77774555474447777554555/dashboard", "/77774555474447777554555/dashboard/newsletter"])
       assert.equal(
         (
           await api.get(`http://localhost:3000${url}`, { maxRedirects: 0 })

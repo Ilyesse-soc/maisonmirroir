@@ -332,7 +332,7 @@ async function main() {
       ).status(),
       400,
     );
-    await page.goto(qaUrl("/admin/newsletter"), { waitUntil: "networkidle" });
+    await page.goto(qaUrl("/77774555474447777554555/dashboard/newsletter"), { waitUntil: "networkidle" });
     await page
       .getByRole("heading", { name: "La correspondance MAISON MIROIR" })
       .waitFor();

@@ -14,19 +14,19 @@ export default async function AdminLayout({
       <AdminSessionControls />
       <div className="admin-shell">
         <aside className="admin-sidebar" aria-label="Navigation administrative">
-          <Link className="admin-brand" href="/admin">MAISON MIROIR</Link>
+          <Link className="admin-brand" href="/77774555474447777554555/dashboard">MAISON MIROIR</Link>
           <nav>
-            <Link href="/admin">Tableau de bord</Link>
-            <Link href="/admin/subscribers">Abonnées</Link>
-            <Link href="/admin/newsletter">Campagnes</Link>
-            <Link href="/admin/miroir-ai">Miroir AI</Link>
-            <Link href="/admin/calendar">Calendrier</Link>
-            <Link href="/admin/settings">Paramètres</Link>
-            <Link href="/admin/orders">Commandes</Link>
-            <Link href="/admin/audience">Audience en direct</Link>
-            <Link href="/admin/inventory">Stocks</Link>
-            <Link href="/admin/promotions">Promotions</Link>
-            <Link href="/admin/customers">Clients</Link>
+            <Link href="/77774555474447777554555/dashboard">Tableau de bord</Link>
+            <Link href="/77774555474447777554555/dashboard/subscribers">Abonnées</Link>
+            <Link href="/77774555474447777554555/dashboard/newsletter">Campagnes</Link>
+            <Link href="/77774555474447777554555/dashboard/miroir-ai">Miroir AI</Link>
+            <Link href="/77774555474447777554555/dashboard/calendar">Calendrier</Link>
+            <Link href="/77774555474447777554555/dashboard/settings">Paramètres</Link>
+            <Link href="/77774555474447777554555/dashboard/orders">Commandes</Link>
+            <Link href="/77774555474447777554555/dashboard/audience">Audience en direct</Link>
+            <Link href="/77774555474447777554555/dashboard/inventory">Stocks</Link>
+            <Link href="/77774555474447777554555/dashboard/promotions">Promotions</Link>
+            <Link href="/77774555474447777554555/dashboard/customers">Clients</Link>
           </nav>
         </aside>
         <div className="admin-content">{children}</div>

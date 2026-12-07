@@ -76,6 +76,7 @@ else process.env.REAL_SHIPPING_ENABLED = savedRealShipping;
 if (savedShipmentCreation === undefined) delete process.env.REAL_SHIPMENT_CREATION_ENABLED;
 else process.env.REAL_SHIPMENT_CREATION_ENABLED = savedShipmentCreation;
 const commerceSecurity = loadTypeScript("lib/commerceSecurity.ts", {
+  "./shippingCountry": loadTypeScript("lib/shippingCountry.ts"),
   "./pdfValidation": {
     MAX_PDF_BYTES: 2 * 1024 * 1024,
     validatePdf: async (bytes) =>

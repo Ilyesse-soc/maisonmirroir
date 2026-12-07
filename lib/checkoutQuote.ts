@@ -1,4 +1,5 @@
 import "server-only";
+import { shippingCountryCode } from "./shippingCountry";
 import { canonicalCommerceItems } from "@/lib/commerceInventory";
 import {
   getMondialRelayProductionReadiness,
@@ -40,9 +41,11 @@ export async function prepareCheckoutOrder(order: CheckoutPayload) {
     throw new CheckoutConfigurationError("SHIPPING_METHOD_UNAVAILABLE", 409);
 
   const customer = order.customer;
-  const country = (customer.country || "France").trim().toLowerCase();
-  if (country !== "fr" && country !== "france")
+  try {
+    shippingCountryCode(customer.country);
+  } catch {
     throw new CheckoutConfigurationError("SHIPPING_COUNTRY_UNAVAILABLE", 400);
+  }
   if (!/^\s*\d+[A-Za-z]?(?:\s*(?:bis|ter|quater))?\s+\S+/i.test(customer.street))
     throw new CheckoutConfigurationError(
       "CUSTOMER_ADDRESS_REQUIRES_HOUSE_NUMBER",

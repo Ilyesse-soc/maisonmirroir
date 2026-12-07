@@ -117,7 +117,7 @@ function ProductDetails({ productId }: { productId: string }) {
     street: "",
     city: "",
     zip: "",
-    country: "France",
+    country: "FR",
   });
   const [step, setStep] = useState<"customize" | "address" | "payment">(
     "customize",
@@ -1307,15 +1307,16 @@ function ProductDetails({ productId }: { productId: string }) {
                   >
                     Pays
                   </label>
-                  <input
+                  <select
                     className="mm-input"
-                    type="text"
+                    aria-label="Pays de livraison"
+                    autoComplete="country"
                     style={inputLuxuryStyle}
                     value={address.country}
                     onChange={(e) =>
                       handleAddressChange("country", e.target.value)
                     }
-                  />
+                  ><option value="FR">France</option></select>
                 </div>
 
                 <div

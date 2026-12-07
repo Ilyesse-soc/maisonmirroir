@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { chromium, devices } = require('@playwright/test');
+const { chromium, devices, expect } = require('@playwright/test');
 
 const base = process.env.CHECKOUT_BASE_URL || 'https://maison-miroir.fr';
 (async () => {
@@ -32,15 +32,19 @@ const base = process.env.CHECKOUT_BASE_URL || 'https://maison-miroir.fr';
       for (const url of ['**/api/paypal/create-order', '**/api/order'])
         await context.route(url, route => { blockedFinancialRequests++; return route.abort(); });
       await page.goto(base + '/product/modest-era', { waitUntil: 'domcontentloaded' });
+      const addToCart = page.getByRole('button', { name: 'Ajouter au panier', exact: true });
+      // Availability is loaded after hydration. Filling SSR inputs before this
+      // point loses their value when React attaches the controlled input.
+      await expect(addToCart).toBeEnabled({ timeout: 30000 });
       const reject = page.getByRole('button', { name: 'Tout refuser', exact: true });
       if (await reject.count()) await reject.click();
       await page.locator('input[type="number"]').first().fill('1');
-      await page.getByRole('button', { name: 'Ajouter au panier', exact: true }).click();
+      await addToCart.click();
       await page.locator('.mm-cart-modal[open]').waitFor();
       await page.getByRole('link', { name: 'VOIR LE PANIER', exact: true }).click();
       await page.waitForURL(base + '/panier');
       await page.goto(base + '/checkout', { waitUntil: 'domcontentloaded' });
-      const country = page.getByLabel('Pays de livraison', { exact: true });
+      const country = page.getByRole('combobox', { name: /Pays de livraison/ });
       assert.equal(await country.inputValue(), 'FR');
       assert.deepEqual(await country.locator('option').evaluateAll(options => options.map(o => o.value)), ['FR']);
       for (const [label, value] of [

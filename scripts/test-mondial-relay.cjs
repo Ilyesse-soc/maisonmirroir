@@ -529,30 +529,42 @@ let publicSettingsForTest = {
   homeShippingTiers: [],
   preparationDays: 3,
 };
+const mockedRelaySettings = {
+  getMondialRelaySettings: async () => publicSettingsForTest,
+  getMondialRelayProductionReadiness: () => ({
+    checkoutShippingReady: true,
+    homeDeliveryReady: false,
+    shipmentCreationEnabled: false,
+    manualShippingReady: false,
+  }),
+};
+const mockedShipping = {
+  MONDIAL_RELAY_HOME_ID: "mondial-relay-home",
+  MONDIAL_RELAY_POINT_RELAIS_ID: "mondial-relay-point-relais",
+};
+const shippingDestinationsModule = loadTypeScript("lib/shippingDestinations.ts", {
+  "./shippingCountry": loadTypeScript("lib/shippingCountry.ts"),
+});
 const publicShippingConfigRoute = loadTypeScript(
   "app/api/shipping/config/route.ts",
   {
     "next/server": {
       NextResponse: { json: (body, init) => Response.json(body, init) },
     },
-    "@/lib/mondialRelaySettings": {
-      getMondialRelaySettings: async () => publicSettingsForTest,
-      getMondialRelayProductionReadiness: () => ({
-        checkoutShippingReady: true,
-        homeDeliveryReady: false,
-        shipmentCreationEnabled: false,
-        manualShippingReady: false,
-      }),
-    },
+    "@/lib/mondialRelaySettings": mockedRelaySettings,
+    "@/lib/publicShippingConfig": loadTypeScript("lib/publicShippingConfig.ts", {
+      "@/lib/mondialRelaySettings": mockedRelaySettings,
+      "@/lib/mondialRelayTypes": relayTypes,
+      "@/lib/shippingDestinations": shippingDestinationsModule,
+      "@/lib/shipping": mockedShipping,
+    }),
+    "@/lib/shippingDestinations": shippingDestinationsModule,
     "@/lib/commerceSecurity": {
       getPayPalProductionStatus: () => ({ configured: false, clientId: "" }),
     },
     "@/lib/observability": { securityEvent: () => {} },
     "@/lib/legalVersion": { getCgvVersion: () => "test" },
-    "@/lib/shipping": {
-      MONDIAL_RELAY_HOME_ID: "mondial-relay-home",
-      MONDIAL_RELAY_POINT_RELAIS_ID: "mondial-relay-point-relais",
-    },
+    "@/lib/shipping": mockedShipping,
   },
 );
 assert.equal(relayTypes.getMondialRelayQuote(quantitySettings, 1).priceCents, 410);
@@ -656,10 +668,9 @@ const returnsMigration = readFileSync(
 );
 assert.match(returnsMigration, /ADD COLUMN IF NOT EXISTS return_status/);
 assert.doesNotMatch(returnsMigration, /\b(?:DROP|TRUNCATE|DELETE)\b/i);
-const publicSettings = readFileSync(
-  "app/api/shipping/config/route.ts",
-  "utf8",
-);
+const publicSettings =
+  readFileSync("app/api/shipping/config/route.ts", "utf8") +
+  readFileSync("lib/publicShippingConfig.ts", "utf8");
 const paypalOrderRoute = readFileSync(
   "app/api/paypal/create-order/route.ts",
   "utf8",

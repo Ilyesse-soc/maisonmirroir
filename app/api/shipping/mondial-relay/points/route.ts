@@ -15,11 +15,16 @@ import {
 import { clientIp } from "@/lib/requestSecurity";
 import { securityEvent } from "@/lib/observability";
 import { signMondialRelayPoint } from "@/lib/mondialRelayPointProof";
+import { shippingCountryCode, validShippingPostalCode } from "@/lib/shippingCountry";
+import { settingsForShippingCountry } from "@/lib/shippingDestinations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  let countryCode: string;
+  try { countryCode = shippingCountryCode(request.nextUrl.searchParams.get("country") || "FR"); }
+  catch { return NextResponse.json({error:"Pays non pris en charge."}, {status:400}); }
   const rawPostalCode = (
     request.nextUrl.searchParams.get("postalCode") || ""
   ).trim();
@@ -39,9 +44,9 @@ export async function GET(request: NextRequest) {
       address,
     );
   const postalCode =
-    /^[0-9]{5}$/.test(rawPostalCode)
+    validShippingPostalCode(countryCode, rawPostalCode)
       ? rawPostalCode
-      : addressPostalCode?.[1] || "";
+      : countryCode === "FR" ? addressPostalCode?.[1] || "" : "";
   const cityCandidate =
     rawCity ||
     addressCity ||
@@ -60,7 +65,7 @@ export async function GET(request: NextRequest) {
     quantity > 30
   )
     return NextResponse.json(
-      { error: "Indiquez un code postal français ou une ville valides." },
+      { error: "Indiquez un code postal ou une ville valides pour le pays choisi." },
       { status: 400 },
     );
 
@@ -85,7 +90,8 @@ export async function GET(request: NextRequest) {
         { status: 429 },
       );
 
-    const settings = await getMondialRelaySettings();
+    const settings = settingsForShippingCountry(await getMondialRelaySettings(), countryCode);
+    if (!settings) return NextResponse.json({error:"Cette destination n’est pas activée."}, {status:409});
     const readiness = getMondialRelayProductionReadiness(settings);
     if (!readiness.searchEnabled)
       return NextResponse.json(
@@ -104,6 +110,7 @@ export async function GET(request: NextRequest) {
         { status: 409 },
       );
     const points = await searchMondialRelayPoints({
+      countryCode,
       shop: process.env.MONDIAL_RELAY_API1_PROD_SHOP || "",
       privateKey: process.env.MONDIAL_RELAY_API1_PROD_PRIVATE_KEY || "",
       postalCode,

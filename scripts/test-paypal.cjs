@@ -127,8 +127,13 @@ async function main() {
       assert.equal(body.payer, undefined); // Billing remains with the payment provider.
     }
     const beforeRejected = calls.length;
-    await assert.rejects(commerce.createPayPalCheckoutOrder({ ...incident, customer: { ...incident.customer, country: "BE" } }), /SHIPPING_COUNTRY_UNAVAILABLE/);
+    await assert.rejects(commerce.createPayPalCheckoutOrder({ ...incident, customer: { ...incident.customer, country: "US" } }), /SHIPPING_COUNTRY_UNAVAILABLE/);
     assert.equal(calls.length, beforeRejected);
+    await commerce.createPayPalCheckoutOrder({ ...incident, customer: { ...incident.customer, country: "Belgique", zip: "1000" } });
+    const belgian = JSON.parse(calls.findLast(call => call.url.endsWith("/v2/checkout/orders")).init.body).purchase_units[0];
+    assert.equal(belgian.shipping.address.country_code, "BE");
+    assert.equal(belgian.amount.value, "55.38");
+    assert.equal(belgian.amount.breakdown.shipping.value, "4.54");
     const { paypalShippingCustomer } = loadTypeScript("lib/shippingCountry.ts");
     const relay = { location: "FR-123456", address: ["1 rue du Relais"], city: "Poissy", postalCode: "78300" };
     const recipient = paypalShippingCustomer(incident.customer, relay);

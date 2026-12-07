@@ -149,7 +149,7 @@ export default function CartCheckoutButton({
       >
         <PayPalButtons
           style={{ layout: "vertical" }}
-          forceReRender={[promotionCode || "", subtotal, resolvedShippingPrice, acceptTerms, cgvVersion]}
+          forceReRender={[promotionCode || "", subtotal, resolvedShippingPrice, acceptTerms, cgvVersion, customer.country || "", shippingMethod.id]}
           disabled={status === "processing" || items.length === 0}
           createOrder={async () => {
             checkoutProofRef.current = "";
@@ -161,6 +161,7 @@ export default function CartCheckoutButton({
             const data = (await response.json()) as {
               id?: string;
               checkoutProof?: string;
+              shipping?: string;
               error?: string;
             };
             if (
@@ -169,6 +170,9 @@ export default function CartCheckoutButton({
               typeof data.checkoutProof !== "string"
             )
               throw new Error(data.error || "PAYMENT_ORDER_CREATION_FAILED");
+            // The amount shown at checkout must equal what PayPal will charge.
+            if (data.shipping !== resolvedShippingPrice.toFixed(2))
+              throw new Error("SHIPPING_PRICE_CHANGED");
             checkoutProofRef.current = data.checkoutProof;
             return data.id;
           }}
@@ -307,6 +311,13 @@ export default function CartCheckoutButton({
                 ? "Cette offre a atteint sa limite d’utilisation."
                 : message.includes("FIRSTPRINCESS1_INVALID")
                   ? "Ce code promotionnel est invalide."
+                  : message.includes("SHIPPING_PRICE_CHANGED") ||
+                    message.includes("CONTRACT_SHIPPING_RATE_MISSING") ||
+                    message.includes("SHIPPING_COUNTRY_UNAVAILABLE") ||
+                    message.includes("SHIPPING_METHOD_UNAVAILABLE") ||
+                    message.includes("SHIPPING_NOT_READY") ||
+                    message.includes("HOME_DELIVERY_NOT_READY")
+                  ? "Les frais ou les options de livraison ont changé. Vérifiez votre pays et votre mode de livraison, puis réessayez."
                   : message.includes("INVENTORY_UNAVAILABLE")
                     ? "Temporairement indisponible"
                     : `Erreur de paiement (${message}). Veuillez réessayer.`,

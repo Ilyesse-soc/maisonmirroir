@@ -10,6 +10,7 @@ export type SupportedMondialRelayServiceCode = Extract<
 export type RelayPointSource = "production";
 
 export type RelayPoint = {
+  countryCode?: string;
   id: string;
   location: string;
   label: string;
@@ -84,6 +85,7 @@ export type MondialRelaySender = {
 export type MondialRelayFulfillmentMode = "manual_connect" | "api2";
 
 export type MondialRelaySettings = {
+  destinations?: ShippingDestination[];
   serviceCode: SupportedMondialRelayServiceCode;
   fulfillmentMode: MondialRelayFulfillmentMode;
   manualConnectConfirmed: boolean;
@@ -103,6 +105,15 @@ export type MondialRelaySettings = {
   testRates: ShippingRate[];
   contractRates: ShippingRate[];
   proposedRate: ProposedShippingRate;
+};
+
+export type ShippingDestination = {
+  countryCode: string;
+  enabled: boolean;
+  contractConfirmed: boolean;
+  relayEnabled: boolean;
+  homeEnabled: boolean;
+  rates: { maxWeightGrams: number; relayPriceCents: number | null; homePriceCents: number | null }[];
 };
 
 export type ShippingQuote = {

@@ -1,4 +1,6 @@
 import "server-only";
+import { shippingCountryCode, splitShippingStreet } from "./shippingCountry";
+import { settingsForShippingCountry } from "./shippingDestinations";
 import { database } from "@/lib/newsletterDb";
 import {
   createApi2ProductionShipment,
@@ -144,7 +146,9 @@ export async function createProductionShipment(orderId: string) {
   )
     creationError("SHIPMENT_RESULT_UNKNOWN", "unknown", 409);
 
-  const settings = await getMondialRelaySettings();
+  const country = shippingCountryCode(order.customer.country);
+  const settings = settingsForShippingCountry(await getMondialRelaySettings(), country);
+  if (!settings) creationError("SHIPPING_COUNTRY_UNAVAILABLE", "failed", 409);
   if (settings.fulfillmentMode !== "api2")
     creationError("API2_FULFILLMENT_MODE_NOT_SELECTED", "failed", 409);
   const readiness = getMondialRelayProductionReadiness(settings);
@@ -172,7 +176,7 @@ export async function createProductionShipment(orderId: string) {
   if (itemCount < 1 || itemCount > 30)
     creationError("CONTRACT_PARCEL_CAPACITY_EXCEEDED", "failed", 409);
 
-  const recipientStreet = streetPattern.exec(order.customer.street);
+  const recipientStreet = splitShippingStreet(country, order.customer.street);
   if (!recipientStreet)
     creationError("CUSTOMER_ADDRESS_REQUIRES_HOUSE_NUMBER", "failed", 409);
   const sender = senderAddress(settings.sender);
@@ -195,9 +199,9 @@ export async function createProductionShipment(orderId: string) {
   const recipient: ShipmentAddress = {
     firstName: order.customer.firstName,
     lastName: order.customer.lastName,
-    street: recipientStreet[2],
-    houseNo: recipientStreet[1],
-    countryCode: "FR",
+    street: recipientStreet.street,
+    houseNo: recipientStreet.houseNo,
+    countryCode: country,
     postalCode: order.customer.zip,
     city: order.customer.city,
     phone: order.customer.phone,

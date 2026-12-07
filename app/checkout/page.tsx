@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CartReminderConsent from "@/components/CartReminderConsent";
 import CartCheckoutButton from "@/components/CartCheckoutButton";
 import { useCartPromotion } from "@/components/useCartPromotion";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/shipping";
 import { getCartSubtotal } from "@/lib/cart";
 import type { RelayPoint } from "@/lib/mondialRelayTypes";
+import { validShippingPostalCode } from "@/lib/shippingCountry";
 import {
   buttonOutlineGoldStyle,
   dividerStyle,
@@ -38,6 +39,8 @@ export default function CheckoutPage() {
     preparationDays,
     cgvVersion,
     retryShippingConfiguration,
+    shippingCountries,
+    setShippingCountry,
   } = useCart();
   const [relayPoints, setRelayPoints] = useState<RelayPoint[]>([]);
   const [relaySearchError, setRelaySearchError] = useState("");
@@ -48,7 +51,7 @@ export default function CheckoutPage() {
     promotionMessage, promotionBusy, applyPromotion, promotionCheckoutBlocked,
   } = useCartPromotion();
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [address, setAddress] = useState({
+  const [formAddress, setAddress] = useState({
     firstName: "",
     lastName: "",
     email: "",
@@ -59,6 +62,22 @@ export default function CheckoutPage() {
     country: "FR",
   });
 
+  // A country disabled by the administrator must never stay selected.
+  const fallbackCountry =
+    shippingConfigurationLoaded &&
+    shippingCountries.length > 0 &&
+    !shippingCountries.some((country) => country.code === formAddress.country)
+      ? shippingCountries.find((country) => country.code === "FR") ?? shippingCountries[0]
+      : null;
+  const address = fallbackCountry ? { ...formAddress, country: fallbackCountry.code } : formAddress;
+  const countryNotice = fallbackCountry
+    ? "La livraison n’est plus disponible vers ce pays. Le pays a été remplacé par " + fallbackCountry.label + "."
+    : "";
+  useEffect(() => {
+    if (!fallbackCountry) return;
+    setShippingCountry(fallbackCountry.code);
+    setRelayPoint(null);
+  }, [fallbackCountry, setShippingCountry, setRelayPoint]);
   const availableShippingMethods = SHIPPING_METHODS.filter((method) => {
     const quote = getShippingPriceQuote(method.id, itemCount);
     return (
@@ -133,7 +152,8 @@ export default function CheckoutPage() {
 
   const handleChange = (field: keyof typeof address, value: string) => {
     setAddress((previous) => ({ ...previous, [field]: value }));
-    if (field === "zip" || field === "city") {
+    if (field === "country") setShippingCountry(value);
+    if (field === "zip" || field === "city" || field === "country") {
       setRelayPoint(null);
       setRelayPoints([]);
       setRelaySearchMessage("");
@@ -147,15 +167,15 @@ export default function CheckoutPage() {
     setRelayPoints([]);
     setRelayPoint(null);
     try {
-      const query = new URLSearchParams({ quantity: String(itemCount) });
-      if (/^[0-9]{5}$/.test(address.zip.trim()))
-        query.set("postalCode", address.zip.trim());
+      const query = new URLSearchParams({
+        quantity: String(itemCount),
+        country: address.country,
+      });
+      const zipValid = validShippingPostalCode(address.country, address.zip);
+      if (zipValid) query.set("postalCode", address.zip.trim());
       if (address.city.trim().length >= 2)
         query.set("city", address.city.trim());
-      if (
-        /^[0-9]{5}$/.test(address.zip.trim()) ||
-        address.city.trim().length >= 2
-      )
+      if (zipValid || address.city.trim().length >= 2)
         query.set(
           "address",
           [address.street, address.zip, address.city]
@@ -313,8 +333,16 @@ export default function CheckoutPage() {
                   Pays de livraison
                   <select className="mm-input" autoComplete="country" value={address.country}
                     onChange={(event) => handleChange("country", event.target.value)}>
-                    <option value="FR">France</option>
+                    {shippingCountries.length === 0 && <option value={address.country}>Chargement…</option>}
+                    {shippingCountries.map((country) => (
+                      <option key={country.code} value={country.code}>{country.label}</option>
+                    ))}
                   </select>
+                  {countryNotice && (
+                    <span role="status" style={{ display: "block", marginTop: 6, fontSize: 12, color: theme.textMid }}>
+                      {countryNotice}
+                    </span>
+                  )}
                 </label>
               </div>
             </div>
@@ -431,7 +459,7 @@ export default function CheckoutPage() {
                             onClick={searchRelayPoints}
                             disabled={
                               relaySearchBusy ||
-                              (!/^[0-9]{5}$/.test(address.zip.trim()) &&
+                              (!validShippingPostalCode(address.country, address.zip) &&
                                 address.city.trim().length < 2)
                             }
                           >

@@ -81,10 +81,9 @@ const mondialRelayMigration = fs.readFileSync(
     "migrations/007_mondial_relay_settings.sql",
     "utf8",
   ),
-  mondialRelaySettings = fs.readFileSync(
-    "app/api/shipping/config/route.ts",
-    "utf8",
-  ),
+  mondialRelaySettings =
+    fs.readFileSync("app/api/shipping/config/route.ts", "utf8") +
+    fs.readFileSync("lib/publicShippingConfig.ts", "utf8"),
   mondialRelayOrder = fs.readFileSync("app/api/order/route.ts", "utf8"),
   paypalOrderRoute = fs.readFileSync(
     "app/api/paypal/create-order/route.ts",

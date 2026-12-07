@@ -23,7 +23,7 @@ export type ShipmentAddress = {
   lastName: string;
   street: string;
   houseNo: string;
-  countryCode: "FR";
+  countryCode: string;
   postalCode: string;
   city: string;
   addressAdd1?: string;

@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
-import {
-  getMondialRelaySettings,
-  getMondialRelayProductionReadiness,
-} from "@/lib/mondialRelaySettings";
+import { getMondialRelaySettings } from "@/lib/mondialRelaySettings";
 import { getPayPalProductionStatus } from "@/lib/commerceSecurity";
 import { securityEvent } from "@/lib/observability";
 import { getCgvVersion } from "@/lib/legalVersion";
 import {
-  MONDIAL_RELAY_HOME_ID,
-  MONDIAL_RELAY_POINT_RELAIS_ID,
-} from "@/lib/shipping";
+  publicShippingDestinations,
+  publicShippingView,
+} from "@/lib/publicShippingConfig";
+import { settingsForShippingCountry } from "@/lib/shippingDestinations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,87 +15,27 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const settings = await getMondialRelaySettings();
-    const relay = getMondialRelayProductionReadiness(settings);
     const paypal = getPayPalProductionStatus();
     const paymentsEnabled =
       process.env.REAL_PAYMENTS_ENABLED === "true" && paypal.configured;
-    const homeModeReady =
-      relay.homeDeliveryReady &&
-      process.env.REAL_SHIPPING_ENABLED === "true";
-    const realShippingEnabled =
-      relay.checkoutShippingReady || homeModeReady;
-    const realShipmentCreationEnabled =
-      relay.shipmentCreationEnabled ||
-      (homeModeReady &&
-        process.env.REAL_SHIPMENT_CREATION_ENABLED === "true");
-    const manualShippingReady =
-      relay.manualShippingReady && realShippingEnabled;
-    const fulfillmentReady =
-      settings.fulfillmentMode === "manual_connect"
-        ? manualShippingReady
-        : realShipmentCreationEnabled;
-    const shopOpen =
-      process.env.SHOP_OPEN === "true" &&
-      paymentsEnabled &&
-      realShippingEnabled &&
-      fulfillmentReady;
-    const completePublicTier = (tier: (typeof settings.shippingTiers)[number]) =>
-      tier.confirmed &&
-      typeof tier.weightGrams === "number" &&
-      tier.weightGrams > 0 &&
-      typeof tier.lengthCm === "number" &&
-      tier.lengthCm > 0 &&
-      typeof tier.widthCm === "number" &&
-      tier.widthCm > 0 &&
-      typeof tier.depthCm === "number" &&
-      tier.depthCm > 0 &&
-      typeof tier.customerPriceCents === "number" &&
-      tier.customerPriceCents > 0;
-    const manualPublicTier = (tier: (typeof settings.shippingTiers)[number]) =>
-      tier.confirmed &&
-      Number.isInteger(tier.weightGrams) &&
-      Boolean(tier.weightGrams) &&
-      tier.weightGrams! > 0 &&
-      Number.isInteger(tier.customerPriceCents) &&
-      Boolean(tier.customerPriceCents) &&
-      tier.customerPriceCents! > 0;
-    const publicShippingTiers = settings.shippingTiers.filter(
-      settings.fulfillmentMode === "manual_connect"
-        ? manualPublicTier
-        : completePublicTier,
+    const destinations = publicShippingDestinations(settings, paymentsEnabled);
+    // Top-level fields keep describing France (or the base settings) for legacy callers.
+    const base = publicShippingView(
+      settingsForShippingCountry(settings, "FR") ?? {
+        ...settings,
+        shippingTiers: [],
+        homeShippingTiers: [],
+        homeDeliveryEnabled: false,
+      },
+      paymentsEnabled,
     );
-    const publicHomeShippingTiers = settings.homeDeliveryEnabled &&
-      (settings.homeDeliveryContractConfirmed ||
-        (settings.fulfillmentMode === "manual_connect" && settings.manualConnectConfirmed))
-      ? settings.homeShippingTiers.filter(
-          (tier) =>
-            completePublicTier(tier),
-        )
-      : [];
-    const availableShippingMethodIds = [
-      ...(relay.checkoutShippingReady ? [MONDIAL_RELAY_POINT_RELAIS_ID] : []),
-      ...(homeModeReady ? [MONDIAL_RELAY_HOME_ID] : []),
-    ];
     return NextResponse.json(
       {
-        settings: {
-          serviceCode: settings.serviceCode,
-          shippingTiers: publicShippingTiers,
-          homeShippingTiers: publicHomeShippingTiers,
-          homeDeliveryEnabled: homeModeReady,
-          homeDeliveryContractConfirmed: settings.homeDeliveryContractConfirmed,
-          manualConnectConfirmed: settings.manualConnectConfirmed,
-          preparationDays: settings.preparationDays,
-          fulfillmentMode: settings.fulfillmentMode,
-        },
-        availableShippingMethodIds,
+        ...base,
         cgvVersion: getCgvVersion(settings.preparationDays),
-        shopOpen,
+        shopOpen: base.shopOpen || destinations.length > 0,
         paymentsEnabled,
-        realShippingEnabled,
-        realShipmentCreationEnabled,
-        manualShippingReady,
-        fulfillmentReady,
+        destinations,
         paypalClientId: paymentsEnabled ? paypal.clientId : "",
       },
       { headers: { "Cache-Control": "no-store" } },

@@ -285,6 +285,17 @@ async function main() {
     assert.equal(quote.shippingCents, 425);
     assert.equal(quote.totalCents, 3415);
   }
+  // Country rejection happens locally, before any PayPal call/reservation.
+  for (const country of ["BE", "Belgique", "DE", "US", "", "FR-BE"]) {
+    const order = orderPayload(submitted("modest-era", 1));
+    order.customer.country = country;
+    await assert.rejects(checkout.prepareCheckoutOrder(order), /SHIPPING_COUNTRY_UNAVAILABLE/);
+  }
+  for (const country of ["FR", " fr ", "France", "FRA"]) {
+    const order = orderPayload(submitted("modest-era", 1));
+    order.customer.country = country;
+    assert.equal((await checkout.prepareCheckoutOrder(order)).shippingCents, 425);
+  }
   const proofExpiry = Date.now() + 60000;
   const signedProof = inventory.createCommerceCheckoutProof("reservation-test", "PAYPALTEST0001", proofExpiry);
   inventory.verifyCommerceCheckoutProof(signedProof, "reservation-test", "PAYPALTEST0001", proofExpiry);

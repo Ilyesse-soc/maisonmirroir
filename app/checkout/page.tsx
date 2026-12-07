@@ -56,7 +56,7 @@ export default function CheckoutPage() {
     street: "",
     city: "",
     zip: "",
-    country: "France",
+    country: "FR",
   });
 
   const availableShippingMethods = SHIPPING_METHODS.filter((method) => {
@@ -309,11 +309,13 @@ export default function CheckoutPage() {
                     onChange={(value) => handleChange("zip", value)}
                   />
                 </div>
-                <Field
-                  label="Pays"
-                  value={address.country}
-                  onChange={(value) => handleChange("country", value)}
-                />
+                <label>
+                  Pays de livraison
+                  <select className="mm-input" autoComplete="country" value={address.country}
+                    onChange={(event) => handleChange("country", event.target.value)}>
+                    <option value="FR">France</option>
+                  </select>
+                </label>
               </div>
             </div>
 

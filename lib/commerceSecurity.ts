@@ -1,4 +1,5 @@
 import "server-only";
+import { shippingCountryCode } from "./shippingCountry";
 import { z } from "zod";
 import { products } from "./products";
 import type { ProductInfo } from "./orderTypes";
@@ -250,6 +251,7 @@ export async function createPayPalCheckoutOrder(input: {
 }) {
   if (!getPayPalProductionStatus().configured)
     throw Error("PAYMENT_VERIFICATION_NOT_CONFIGURED");
+  const countryCode = shippingCountryCode(input.customer.country);
   const base = paypalApiBase();
   const token = await paypalAccessToken(base);
   const body = {
@@ -292,7 +294,7 @@ export async function createPayPalCheckoutOrder(input: {
             address_line_1: input.customer.street,
             admin_area_2: input.customer.city,
             postal_code: input.customer.zip,
-            country_code: "FR",
+            country_code: countryCode,
           },
         },
         items: input.items.map((item) => ({
@@ -322,7 +324,22 @@ export async function createPayPalCheckoutOrder(input: {
     cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw Error("PAYMENT_ORDER_CREATION_FAILED");
+  if (!response.ok) {
+    const failure = await response.json().catch(() => null);
+    // Allowlisted diagnostics only: never log addresses, credentials or provider values.
+    const safeCode = (value: unknown) =>
+      typeof value === "string" && /^[A-Za-z0-9_]{1,100}$/.test(value) ? value : undefined;
+    console.error(JSON.stringify({
+      code: "PAYPAL_CREATE_ORDER_REJECTED",
+      status: response.status,
+      debug_id: safeCode(failure?.debug_id) || safeCode(response.headers.get("paypal-debug-id")),
+      name: safeCode(failure?.name),
+      issues: Array.isArray(failure?.details)
+        ? failure.details.slice(0, 10).map((detail: { issue?: unknown }) => safeCode(detail?.issue)).filter(Boolean)
+        : [],
+    }));
+    throw Error("PAYMENT_ORDER_CREATION_FAILED");
+  }
   const result: unknown = await response.json();
   if (
     !result ||

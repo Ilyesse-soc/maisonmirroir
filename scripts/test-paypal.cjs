@@ -110,6 +110,51 @@ async function main() {
       creationBody.purchase_units[0].amount.breakdown.shipping.value,
       "4.25",
     );
+    const incident = {
+      totalCents: 5538, subtotalCents: 5084, shippingCents: 454,
+      items: [{ name: "Incident fixture", quantity: 1, unitPriceCents: 5084 }],
+      customer: { firstName: "Test", lastName: "Client", street: "2 rue Test", city: "Paris", zip: "75001", country: "FR" },
+    };
+    for (const country of ["FR", "France", " fr ", "FRA"]) {
+      await commerce.createPayPalCheckoutOrder({ ...incident, customer: { ...incident.customer, country } });
+      const body = JSON.parse(calls.findLast(call => call.url.endsWith("/v2/checkout/orders")).init.body);
+      const unit = body.purchase_units[0];
+      assert.equal(unit.amount.value, "55.38");
+      assert.equal(unit.amount.breakdown.item_total.value, "50.84");
+      assert.equal(unit.amount.breakdown.shipping.value, "4.54");
+      assert.equal(unit.shipping.address.country_code, "FR");
+      assert.equal(body.application_context.shipping_preference, "SET_PROVIDED_ADDRESS");
+      assert.equal(body.payer, undefined); // Billing remains with the payment provider.
+    }
+    const beforeRejected = calls.length;
+    await assert.rejects(commerce.createPayPalCheckoutOrder({ ...incident, customer: { ...incident.customer, country: "BE" } }), /SHIPPING_COUNTRY_UNAVAILABLE/);
+    assert.equal(calls.length, beforeRejected);
+    const { paypalShippingCustomer } = loadTypeScript("lib/shippingCountry.ts");
+    const relay = { location: "FR-123456", address: ["1 rue du Relais"], city: "Poissy", postalCode: "78300" };
+    const recipient = paypalShippingCustomer(incident.customer, relay);
+    assert.equal(recipient.street, "1 rue du Relais");
+    assert.equal(recipient.zip, "78300");
+    assert.equal(recipient.firstName, incident.customer.firstName);
+    assert.equal(incident.customer.street, "2 rue Test");
+    assert.equal(paypalShippingCustomer(incident.customer).street, "2 rue Test");
+    assert.throws(() => paypalShippingCustomer(incident.customer, { ...relay, location: "BE-123456" }), /RELAY_SHIPPING_ADDRESS_INVALID/);
+    await commerce.createPayPalCheckoutOrder({ ...incident, customer: recipient });
+    assert.equal(JSON.parse(calls.findLast(call => call.url.endsWith("/v2/checkout/orders")).init.body).purchase_units[0].shipping.address.postal_code, "78300");
+    const providerFixture = global.fetch;
+    const savedError = console.error;
+    const diagnostics = [];
+    console.error = entry => diagnostics.push(JSON.parse(entry));
+    global.fetch = async (input) => String(input).endsWith("/v1/oauth2/token")
+      ? Response.json({ access_token: "unit-access-token" })
+      : Response.json({ name: "UNPROCESSABLE_ENTITY", debug_id: "debug12345678", details: [{ issue: "SHIPPING_ADDRESS_INVALID", value: "private-address", description: "private-description" }] }, { status: 422 });
+    try {
+      await assert.rejects(commerce.createPayPalCheckoutOrder(incident), /PAYMENT_ORDER_CREATION_FAILED/);
+      assert.deepEqual(diagnostics, [{ code: "PAYPAL_CREATE_ORDER_REJECTED", status: 422, debug_id: "debug12345678", name: "UNPROCESSABLE_ENTITY", issues: ["SHIPPING_ADDRESS_INVALID"] }]);
+      assert.doesNotMatch(JSON.stringify(diagnostics), /private-|unit-access-token/);
+    } finally {
+      console.error = savedError;
+      global.fetch = providerFixture;
+    }
     assert.equal(
       await commerce.verifiedPayPalOrder("PROD-ORDER-01", 40),
       true,

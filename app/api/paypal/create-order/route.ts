@@ -23,6 +23,7 @@ import {
   readJson,
 } from "@/lib/requestSecurity";
 import { securityEvent } from "@/lib/observability";
+import { paypalShippingCustomer } from "@/lib/shippingCountry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
           quantity: item.quantity,
           unitPriceCents: item.unitPriceCents,
         })),
-        customer: order.customer,
+        customer: paypalShippingCustomer(order.customer, prepared.relayPoint),
       });
       await bindPayPalOrder(reservation.reservationId, paypalOrderId);
     } catch (error) {
@@ -98,11 +99,14 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     if (error instanceof InputError) return inputResponse(error);
-    if (error instanceof CheckoutConfigurationError)
+    if (error instanceof CheckoutConfigurationError) {
+      if (error.code === "SHIPPING_COUNTRY_UNAVAILABLE")
+        securityEvent("CHECKOUT_SHIPPING_COUNTRY_REJECTED", "warn");
       return NextResponse.json(
         { error: error.code },
         { status: error.status },
       );
+    }
     if (error instanceof CommerceError)
       return NextResponse.json(
         { error: error.code },

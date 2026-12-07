@@ -1,5 +1,6 @@
 import "server-only";
-import { shippingCountryCode } from "./shippingCountry";
+import { shippingCountryCode, validShippingPostalCode, splitShippingStreet } from "./shippingCountry";
+import { settingsForShippingCountry } from "./shippingDestinations";
 import { canonicalCommerceItems } from "@/lib/commerceInventory";
 import {
   getMondialRelayProductionReadiness,
@@ -41,12 +42,13 @@ export async function prepareCheckoutOrder(order: CheckoutPayload) {
     throw new CheckoutConfigurationError("SHIPPING_METHOD_UNAVAILABLE", 409);
 
   const customer = order.customer;
+  let country: string;
   try {
-    shippingCountryCode(customer.country);
+    country = shippingCountryCode(customer.country);
   } catch {
     throw new CheckoutConfigurationError("SHIPPING_COUNTRY_UNAVAILABLE", 400);
   }
-  if (!/^\s*\d+[A-Za-z]?(?:\s*(?:bis|ter|quater))?\s+\S+/i.test(customer.street))
+  if (!splitShippingStreet(country, customer.street))
     throw new CheckoutConfigurationError(
       "CUSTOMER_ADDRESS_REQUIRES_HOUSE_NUMBER",
       400,
@@ -71,7 +73,9 @@ export async function prepareCheckoutOrder(order: CheckoutPayload) {
     throw error;
   }
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
-  const settings = await getMondialRelaySettings();
+  const settings = settingsForShippingCountry(await getMondialRelaySettings(), country);
+  if (!settings) throw new CheckoutConfigurationError("SHIPPING_COUNTRY_UNAVAILABLE", 400);
+  if (!validShippingPostalCode(country, customer.zip)) throw new CheckoutConfigurationError("SHIPPING_POSTAL_CODE_INVALID", 400);
   const readiness = getMondialRelayProductionReadiness(settings);
   let relayPoint: RelayPoint | undefined;
   let shippingCents: number;
@@ -87,6 +91,8 @@ export async function prepareCheckoutOrder(order: CheckoutPayload) {
     const submittedPoint = order.relayPoint as RelayPoint | undefined;
     if (
       !submittedPoint ||
+      !submittedPoint.location.startsWith(`${country}-`) ||
+      !validShippingPostalCode(country, submittedPoint.postalCode) ||
       submittedPoint.serviceCode !== settings.serviceCode ||
       !verifyMondialRelayPointProof(submittedPoint)
     )
@@ -111,7 +117,7 @@ export async function prepareCheckoutOrder(order: CheckoutPayload) {
         : !readiness.homeShipmentCreationReady)
     )
       throw new CheckoutConfigurationError("HOME_DELIVERY_NOT_READY", 503);
-    if (!/^(?:0[1-9]|[1-8][0-9]|9[0-5])[0-9]{3}$/.test(customer.zip))
+    if (country === "FR" && !/^(?:0[1-9]|[1-8][0-9]|9[0-5])[0-9]{3}$/.test(customer.zip))
       throw new CheckoutConfigurationError(
         "HOME_DELIVERY_DESTINATION_UNAVAILABLE",
         400,

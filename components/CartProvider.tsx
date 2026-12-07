@@ -49,6 +49,9 @@ type CartContextValue = {
   preparationDays: number;
   cgvVersion: string;
   retryShippingConfiguration: () => void;
+  shippingCountry: string;
+  setShippingCountry: (country: string) => void;
+  shippingCountries: { code: string; label: string }[];
   catalogLoaded: boolean;
   hasCatalogProduct: (id: string) => boolean;
   getProductPrice: (id: string, fallback: number) => number;
@@ -75,6 +78,24 @@ const euro = new Intl.NumberFormat("fr-FR", {
   style: "currency",
   currency: "EUR",
 });
+type ShippingSettingsView = Pick<
+  MondialRelaySettings,
+  | "fulfillmentMode"
+  | "manualConnectConfirmed"
+  | "serviceCode"
+  | "shippingTiers"
+  | "homeDeliveryEnabled"
+  | "homeDeliveryContractConfirmed"
+  | "homeShippingTiers"
+  | "preparationDays"
+>;
+type ShippingDestinationView = {
+  countryCode: string;
+  label: string;
+  shopOpen: boolean;
+  availableShippingMethodIds: string[];
+  settings: ShippingSettingsView;
+};
 export function CartProvider({
   children,
   syncEnabled = true,
@@ -201,18 +222,10 @@ export function CartProvider({
         items: nextItems,
       });
   }, [catalogLoaded, publicCatalog, items]);
+  const [shippingCountry, setShippingCountryState] = useState("FR");
   const [shippingConfig, setShippingConfig] = useState<{
-    settings: Pick<
-      MondialRelaySettings,
-      | "fulfillmentMode"
-      | "manualConnectConfirmed"
-      | "serviceCode"
-      | "shippingTiers"
-      | "homeDeliveryEnabled"
-      | "homeDeliveryContractConfirmed"
-      | "homeShippingTiers"
-      | "preparationDays"
-    >;
+    destinations?: ShippingDestinationView[];
+    settings: ShippingSettingsView;
     availableShippingMethodIds: string[];
     cgvVersion: string;
     shopOpen: boolean;
@@ -266,18 +279,43 @@ export function CartProvider({
     const timer = setTimeout(() => setFlashMessage(""), 2200);
     return () => clearTimeout(timer);
   }, [flashMessage]);
+  const countryView = (code: string) => {
+    if (!shippingConfig) return null;
+    if (shippingConfig.destinations)
+      return shippingConfig.destinations.find((d) => d.countryCode === code) ?? null;
+    return code === "FR"
+      ? {
+          countryCode: "FR",
+          label: "France",
+          shopOpen: shippingConfig.shopOpen,
+          settings: shippingConfig.settings,
+          availableShippingMethodIds: shippingConfig.availableShippingMethodIds,
+        }
+      : null;
+  };
+  const shippingCountries = shippingConfig
+    ? shippingConfig.destinations
+      ? shippingConfig.destinations.map((d) => ({ code: d.countryCode, label: d.label }))
+      : [{ code: "FR", label: "France" }]
+    : [];
+  const activeView = countryView(shippingCountry);
+  const priceCentsFor = (
+    view: NonNullable<typeof activeView>,
+    methodId: string,
+    quantity: number,
+  ) =>
+    methodId === MONDIAL_RELAY_POINT_RELAIS_ID
+      ? getMondialRelayQuote(view.settings, quantity)?.priceCents
+      : methodId === MONDIAL_RELAY_HOME_ID
+        ? getHomeDeliveryPriceCents(view.settings, quantity)
+        : null;
   const getShippingPriceQuote = (methodId: string, quantity: number) => {
     const method = getShippingMethodById(methodId);
     if (!method) return { price: null, label: "Indisponible" };
     if (!shippingConfig) return { price: null, label: "Chargement de la livraison…" };
-    if (!shippingConfig.availableShippingMethodIds.includes(methodId))
+    if (!activeView || !activeView.availableShippingMethodIds.includes(methodId))
       return { price: null, label: "Indisponible" };
-    const priceCents =
-      methodId === MONDIAL_RELAY_POINT_RELAIS_ID
-        ? getMondialRelayQuote(shippingConfig.settings, quantity)?.priceCents
-        : methodId === MONDIAL_RELAY_HOME_ID
-          ? getHomeDeliveryPriceCents(shippingConfig.settings, quantity)
-          : null;
+    const priceCents = priceCentsFor(activeView, methodId, quantity);
     if (!priceCents) return { price: null, label: "Indisponible pour cette quantité" };
     const price = priceCents / 100;
     return {
@@ -288,12 +326,8 @@ export function CartProvider({
   useEffect(() => {
     if (!shippingConfig) return;
     const quantity = getCartItemCount(items);
-    const allowed = shippingConfig.availableShippingMethodIds.filter(id => {
-      const cents = id === MONDIAL_RELAY_POINT_RELAIS_ID
-        ? getMondialRelayQuote(shippingConfig.settings, quantity)?.priceCents
-        : id === MONDIAL_RELAY_HOME_ID
-          ? getHomeDeliveryPriceCents(shippingConfig.settings, quantity)
-          : null;
+    const allowed = (activeView?.availableShippingMethodIds ?? []).filter(id => {
+      const cents = activeView ? priceCentsFor(activeView, id, quantity) : null;
       return typeof cents === "number" && cents > 0;
     });
     const cart = readCart();
@@ -301,7 +335,7 @@ export function CartProvider({
     const nextMethod = allowed[0] || "";
     if (cart.shippingMethodId !== nextMethod || cart.relayPoint)
       writeCart({ ...cart, shippingMethodId: nextMethod, relayPoint: null });
-  }, [shippingConfig, shippingMethodId, items]);
+  }, [shippingConfig, shippingMethodId, items, shippingCountry]);
   const selectedQuote = getShippingPriceQuote(
     shippingMethodId,
     getCartItemCount(items),
@@ -321,16 +355,22 @@ export function CartProvider({
     shippingConfigurationLoaded,
     shippingConfigurationError,
     getShippingPriceQuote,
-    availableShippingMethodIds:
-      shippingConfig?.availableShippingMethodIds || [],
+    availableShippingMethodIds: activeView?.availableShippingMethodIds || [],
     preparationDays: shippingConfig?.settings.preparationDays || 3,
     cgvVersion: shippingConfig?.cgvVersion || "",
     retryShippingConfiguration,
+    shippingCountry,
+    shippingCountries,
+    setShippingCountry(country) {
+      if (country === shippingCountry) return;
+      // Relay points are country specific.
+      writeCart({ ...readCart(), relayPoint: null });
+      setShippingCountryState(country);
+    },
     checkoutEnabled:
       shippingConfigurationLoaded &&
-      Boolean(shippingConfig?.shopOpen) &&
-      Boolean(shippingConfig?.paymentsEnabled) &&
-      Boolean(shippingConfig?.realShippingEnabled),
+      Boolean(activeView?.shopOpen) &&
+      Boolean(shippingConfig?.paymentsEnabled),
     paypalClientId: shippingConfig?.paypalClientId || "",
     promotionCode: promotionCode || "",
     setPromotionCode(code) {

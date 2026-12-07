@@ -98,8 +98,23 @@ const proposedRateSchema = z
     confirmed: z.boolean(),
   })
   .strict();
+const destinationSchema = z.object({
+  countryCode: z.enum(["FR","BE","LU","NL","ES","PT","DE","AT","IT","PL"]),
+  enabled: z.boolean(), contractConfirmed: z.boolean(), relayEnabled: z.boolean(), homeEnabled: z.boolean(),
+  rates: z.array(z.object({ maxWeightGrams: z.number().int().min(1).max(30000),
+    relayPriceCents: z.number().int().min(1).max(100000).nullable(), homePriceCents: z.number().int().min(1).max(100000).nullable(),
+  }).strict()).max(30),
+}).strict().superRefine((d,ctx) => {
+  if (d.enabled && (!d.contractConfirmed || (!d.relayEnabled && !d.homeEnabled) || !d.rates.length ||
+    d.rates.some(r => (d.relayEnabled && r.relayPriceCents === null) || (d.homeEnabled && r.homePriceCents === null))))
+    ctx.addIssue({code:"custom",message:"Confirmez le contrat et renseignez les tarifs des modes activés avant d’autoriser le pays."});
+  if (new Set(d.rates.map(r => r.maxWeightGrams)).size !== d.rates.length)
+    ctx.addIssue({code:"custom",message:"Les seuils de poids doivent être uniques."});
+});
+const destinationsSchema = z.array(destinationSchema).max(10).refine(rows => new Set(rows.map(r => r.countryCode)).size === rows.length, "Pays en double.");
 export const mondialRelaySettingsSchema = z
   .object({
+    destinations: destinationsSchema.default([]),
     serviceCode: serviceCodeSchema,
     fulfillmentMode: fulfillmentModeSchema,
     manualConnectConfirmed: z.boolean(),
@@ -220,6 +235,7 @@ export function parseMondialRelaySettings(value: unknown): MondialRelaySettings 
     : [];
   return {
     serviceCode,
+    destinations: destinationsSchema.safeParse(source.destinations ?? []).success ? destinationsSchema.parse(source.destinations ?? []) : [],
     fulfillmentMode:
       source.fulfillmentMode === "api2" ? "api2" : "manual_connect",
     manualConnectConfirmed: source.manualConnectConfirmed === true,

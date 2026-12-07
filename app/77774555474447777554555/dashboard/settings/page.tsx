@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { changedSettings, mergeSettings, settingConflicts, type SettingsObject } from "@/lib/settingsSync";
+import ShippingDestinationsAdmin from "@/components/ShippingDestinationsAdmin";
 import {
   DEFAULT_MONDIAL_RELAY_SETTINGS,
   type MondialRelaySettings,
@@ -1204,6 +1205,10 @@ export default function AdminSettingsPage() {
               Ajouter un palier domicile
             </button>
           </section>
+          <ShippingDestinationsAdmin
+            value={shipping.destinations ?? []}
+            onChange={(destinations) => setShipping((current) => ({ ...current, destinations }))}
+          />
           <details style={{ marginTop: 18 }}>
             <summary>Paramètres historiques par poids</summary>
             <p className="admin-muted">

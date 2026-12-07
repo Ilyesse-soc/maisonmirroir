@@ -6,6 +6,7 @@ import type {
 import { parseMondialRelayApi1Response } from "@/lib/mondialRelayApi1Response";
 
 export type MondialRelayApi1SearchInput = {
+  countryCode?: string;
   shop: string;
   privateKey: string;
   postalCode: string;
@@ -45,7 +46,7 @@ export function buildApi1PointSearchRequest(
 ) {
   const parameters: Array<[string, string | number]> = [
     ["Enseigne", input.shop],
-    ["Pays", "FR"],
+    ["Pays", input.countryCode || "FR"],
     ["NumPointRelais", ""],
     ["Ville", input.city],
     ["CP", input.postalCode],
@@ -98,7 +99,7 @@ export async function searchMondialRelayPoints(
   );
   if (!response.ok) throw new Error("MONDIAL_RELAY_API1_HTTP_ERROR");
   const xml = await response.text();
-  return parseMondialRelayApi1Response(xml, input.serviceCode);
+  return parseMondialRelayApi1Response(xml, input.serviceCode, input.countryCode || "FR");
 }
 
 export function buildApi1TrackingRequest(

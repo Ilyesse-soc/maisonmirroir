@@ -72,7 +72,7 @@ function openingPeriods(details: string, field: string) {
   return periods;
 }
 
-function relayPoints(xml: string, serviceCode: MondialRelayServiceCode) {
+function relayPoints(xml: string, serviceCode: MondialRelayServiceCode, countryCode = "FR") {
   const hoursFields = [
     ["Horaires_Lundi", "Lundi"],
     ["Horaires_Mardi", "Mardi"],
@@ -91,6 +91,8 @@ function relayPoints(xml: string, serviceCode: MondialRelayServiceCode) {
       const details = match[1];
       const id = element(details, "Num");
       if (!/^[0-9]{6}$/.test(id)) return null;
+      const returnedCountry = element(details, "Pays").toUpperCase();
+      if (returnedCountry && returnedCountry !== countryCode) return null;
       const address = ["LgAdr1", "LgAdr2", "LgAdr3", "LgAdr4"]
         .map((name) => element(details, name))
         .filter(Boolean);
@@ -108,7 +110,8 @@ function relayPoints(xml: string, serviceCode: MondialRelayServiceCode) {
       const distance = Number(distanceText);
       return {
         id,
-        location: `FR-${id}`,
+        location: `${countryCode}-${id}`,
+        ...(countryCode !== "FR" ? { countryCode } : {}),
         label:
           element(details, "Localisation1") ||
           element(details, "LgAdr1") ||
@@ -138,6 +141,7 @@ function relayPoints(xml: string, serviceCode: MondialRelayServiceCode) {
 export function parseMondialRelayApi1Response(
   xml: string,
   serviceCode: MondialRelayServiceCode,
+  countryCode = "FR",
 ) {
   if (xml.length > 1_000_000)
     throw new MondialRelayApi1ResponseError("RESPONSE_TOO_LARGE");
@@ -157,5 +161,5 @@ export function parseMondialRelayApi1Response(
   ) {
     throw new MondialRelayApi1ResponseError("STATUS_MISSING");
   }
-  return relayPoints(xml, serviceCode);
+  return relayPoints(xml, serviceCode, countryCode);
 }

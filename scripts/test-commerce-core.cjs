@@ -229,7 +229,7 @@ async function main() {
     cgvVersion: "2026-11-25-prep-3bd",
     relayPoint: {
       id: "FR-TEST-1",
-      location: "Paris",
+      location: "FR-123456",
       label: "Point test",
       address: ["1 rue test"],
       postalCode: "75001",

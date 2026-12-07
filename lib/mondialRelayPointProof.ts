@@ -1,11 +1,13 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { RelayPoint } from "@/lib/mondialRelayTypes";
+import { SHIPPING_COUNTRIES } from "./shippingCountry";
 
 const MAX_PROOF_AGE_SECONDS = 6 * 60 * 60;
 
 function relayPointData(point: RelayPoint) {
   return {
+    ...(point.countryCode === undefined ? {} : { countryCode: point.countryCode }),
     id: point.id,
     location: point.location,
     label: point.label,
@@ -45,7 +47,7 @@ export function verifyMondialRelayPointProof(
     point.source !== "production" ||
     !point.proof ||
     !/^[0-9]{6}$/.test(point.id) ||
-    point.location !== `FR-${point.id}`
+    !SHIPPING_COUNTRIES.some(c => point.location === `${c.code}-${point.id}` && (!point.countryCode || point.countryCode === c.code))
   )
     return false;
   const [payload, signature, extra] = point.proof.split(".");

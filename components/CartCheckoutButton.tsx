@@ -8,6 +8,7 @@ import type { CustomerInfo } from "@/lib/orderTypes";
 import type { ShippingMethod } from "@/lib/shipping";
 import type { RelayPoint } from "@/lib/mondialRelayTypes";
 import { useCart } from "@/components/CartProvider";
+import { SHIPPING_COUNTRIES, validShippingPostalCode } from "@/lib/shippingCountry";
 
 export default function CartCheckoutButton({
   items,
@@ -109,6 +110,18 @@ export default function CartCheckoutButton({
       <p role="status" style={{ fontSize: 13, lineHeight: 1.7 }}>
         Veuillez lire et accepter les Conditions générales de vente avant le
         paiement.
+      </p>
+    );
+  }
+
+  const countryInfo = SHIPPING_COUNTRIES.find(
+    (country) => country.code === (customer.country || "FR"),
+  );
+  if (countryInfo && !validShippingPostalCode(countryInfo.code, customer.zip || "")) {
+    return (
+      <p role="status" style={{ fontSize: 13, lineHeight: 1.7 }}>
+        Saisissez un code postal valide pour {countryInfo.label} (exemple :{" "}
+        {countryInfo.example}) pour accéder au paiement.
       </p>
     );
   }
@@ -318,6 +331,8 @@ export default function CartCheckoutButton({
                     message.includes("SHIPPING_NOT_READY") ||
                     message.includes("HOME_DELIVERY_NOT_READY")
                   ? "Les frais ou les options de livraison ont changé. Vérifiez votre pays et votre mode de livraison, puis réessayez."
+                  : message.includes("SHIPPING_POSTAL_CODE_INVALID")
+                    ? "Le code postal ne correspond pas au pays de livraison choisi. Corrigez-le puis réessayez."
                   : message.includes("INVENTORY_UNAVAILABLE")
                     ? "Temporairement indisponible"
                     : `Erreur de paiement (${message}). Veuillez réessayer.`,
